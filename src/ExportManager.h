@@ -125,6 +125,12 @@ public:
     static const QList<Placeholder> filenamePlaceholders;
 
     /**
+     * Save an image without the messages and notifications of exportImage(). On failure
+     * errorMessage() is emitted.
+     */
+    bool saveImage(const QImage &image, const QUrl &url);
+
+    /**
      * Export an image with the given actions using the given URL or an automatically generated URL.
      */
     void exportImage(ExportManager::Actions actions, QUrl url = {});

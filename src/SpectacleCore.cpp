@@ -58,6 +58,7 @@
 #include <QQmlEngine>
 #include <QScopedPointer>
 #include <QScreen>
+#include <QSignalBlocker>
 #include <QSystemTrayIcon>
 #include <QTemporaryFile>
 #include <QTextStream>
@@ -181,15 +182,7 @@ SpectacleCore::SpectacleCore(QObject *parent)
     });
 
     connect(imagePlatform, &ImagePlatform::newScreenshotTaken, this, [this](const QImage &image){
-        m_annotationDocument->clearAnnotations();
-        m_annotationDocument->setBaseImage(image);
-        setExportImage(image);
-        ExportManager::instance()->updateTimestamp();
-        showViewerIfGuiMode();
-        SpectacleWindow::setTitleForAll(SpectacleWindow::Unsaved);
-        ExportManager::instance()->scanQRCode();
-        ExportManager::instance()->exportImage(autoExportActions(), outputUrl());
-        setVideoMode(false);
+        onNewScreenshot(image, autoExportActions(), outputUrl());
     });
     connect(imagePlatform, &ImagePlatform::newCroppableScreenshotTaken, this, [this](const QImage &image) {
         setVideoMode(false);
@@ -644,6 +637,19 @@ void SpectacleCore::showOcrMessage(const QString &text, bool error)
     }
 }
 
+void SpectacleCore::onNewScreenshot(const QImage &image, ExportManager::Actions actions, const QUrl &url)
+{
+    m_annotationDocument->clearAnnotations();
+    m_annotationDocument->setBaseImage(image);
+    setExportImage(image);
+    ExportManager::instance()->updateTimestamp();
+    showViewerIfGuiMode();
+    SpectacleWindow::setTitleForAll(SpectacleWindow::Unsaved);
+    ExportManager::instance()->scanQRCode();
+    ExportManager::instance()->exportImage(actions, url);
+    setVideoMode(false);
+}
+
 bool SpectacleCore::scrollCaptureAvailable() const
 {
     return ScrollCapture::isSupported() && qobject_cast<ImagePlatformKWin *>(m_imagePlatform.get());
@@ -665,7 +671,9 @@ bool SpectacleCore::startScrollCapture()
         Settings::setSelectionRect(selection.toAlignedRect());
     }
 
+    m_scrollParts = 0;
     m_scrollCapture = new ScrollCapture(area, getQmlEngine(), this);
+    connect(m_scrollCapture, &ScrollCapture::partCaptured, this, &SpectacleCore::onScrollCapturePart);
     connect(m_scrollCapture, &ScrollCapture::finished, this, &SpectacleCore::onScrollCaptureFinished);
     connect(m_scrollCapture, &ScrollCapture::failed, this, [this](const QString &message) {
         m_scrollCapture->deleteLater();
@@ -684,18 +692,76 @@ bool SpectacleCore::startScrollCapture()
     return true;
 }
 
+// "Screenshot.png" -> "Screenshot_part01.png"
+QUrl SpectacleCore::scrollCapturePartUrl(int number) const
+{
+    const QString name = m_scrollPartsUrl.fileName();
+    const auto dot = name.lastIndexOf(u'.');
+    auto url = m_scrollPartsUrl.adjusted(QUrl::RemoveFilename);
+    url.setPath(url.path() + name.first(dot) + u"_part%1"_s.arg(number, 2, 10, QLatin1Char('0')) + name.sliced(dot));
+    return url;
+}
+
+void SpectacleCore::onScrollCapturePart(const QImage &image, int number)
+{
+    // The image is too long for the editor, so its parts are always saved, right away. That way
+    // they don't have to be kept in memory, and are safe if anything goes wrong later.
+    auto exportManager = ExportManager::instance();
+    if (number == 1) {
+        exportManager->setImage(image);
+        exportManager->updateTimestamp();
+        const auto wanted = outputUrl().fileName().contains(u'.') ? outputUrl() : exportManager->getAutosaveFilename();
+        m_scrollPartsUrl = wanted;
+        // Don't overwrite the parts of another screenshot.
+        const QString name = wanted.fileName();
+        const auto dot = name.lastIndexOf(u'.');
+        for (int i = 1; exportManager->isFileExists(scrollCapturePartUrl(1)); ++i) {
+            m_scrollPartsUrl = wanted.adjusted(QUrl::RemoveFilename);
+            m_scrollPartsUrl.setPath(m_scrollPartsUrl.path() + name.first(dot) + u"-%1"_s.arg(i) + name.sliced(dot));
+        }
+    }
+    bool saved = false;
+    {
+        // An error message now would be a dialog under the overlay, with the content scrolling on.
+        const QSignalBlocker blocker(exportManager);
+        saved = exportManager->saveImage(image, scrollCapturePartUrl(number));
+    }
+    if (saved) {
+        m_scrollParts = number;
+        return;
+    }
+    // Such as a full disk. Stop, and show this part instead of losing it. That tries to save it
+    // again, which reports the error.
+    m_scrollCapture->cancel();
+    m_scrollCapture->deleteLater();
+    m_scrollCapture.clear();
+    QMetaObject::invokeMethod(
+        this,
+        [this, image, number] {
+            onNewScreenshot(image, autoExportActions() | ExportManager::Save, scrollCapturePartUrl(number));
+            const auto message = i18nc("@info", "Part %1 of the scrolling screenshot could not be saved, so it ends here. Save this image somewhere else to keep it.", number);
+            qCWarning(SPECTACLE_LOG).noquote() << message;
+            showOcrMessage(message, true);
+        },
+        Qt::QueuedConnection);
+}
+
 void SpectacleCore::onScrollCaptureFinished(const QImage &image, ScrollCapture::Outcome outcome)
 {
     m_scrollCapture->deleteLater();
     m_scrollCapture.clear();
     // From here on it's a screenshot like any other.
-    Q_EMIT m_imagePlatform->newScreenshotTaken(image);
+    if (m_scrollParts == 0) {
+        Q_EMIT m_imagePlatform->newScreenshotTaken(image);
+    } else {
+        onNewScreenshot(image, autoExportActions() | ExportManager::Save, scrollCapturePartUrl(m_scrollParts + 1));
+    }
 
     QString message;
     switch (outcome) {
     case ScrollCapture::Complete:
     case ScrollCapture::Stopped:
-        return;
+        break;
     case ScrollCapture::TooLong:
         message = i18nc("@info", "The screenshot reached the maximum size, so it ends before the end of the content.");
         break;
@@ -706,7 +772,17 @@ void SpectacleCore::onScrollCaptureFinished(const QImage &image, ScrollCapture::
         message = i18nc("@info", "The content changed while scrolling, so the screenshot ends early.");
         break;
     }
-    qCWarning(SPECTACLE_LOG).noquote() << message;
+    if (!message.isEmpty()) {
+        qCWarning(SPECTACLE_LOG).noquote() << message;
+    }
+    if (m_scrollParts > 0) {
+        const auto parts = i18nc("@info", "This is the last of %1 images, because the content is too long for one. All of them are saved, as %2 to %3.",
+                                 m_scrollParts + 1, scrollCapturePartUrl(1).fileName(), scrollCapturePartUrl(m_scrollParts + 1).fileName());
+        message = message.isEmpty() ? parts : message + u' ' + parts;
+    }
+    if (message.isEmpty()) {
+        return;
+    }
     if (auto viewer = ViewerWindow::instance()) {
         viewer->showOcrMessage(message);
     }

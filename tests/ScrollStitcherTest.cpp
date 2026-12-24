@@ -114,6 +114,53 @@ private Q_SLOTS:
         QCOMPARE(result.copy(footerRect.translated(0, last)), screenshot(0).copy(footerRect));
     }
 
+    void testTakeTop_data()
+    {
+        QTest::addColumn<int>("footer");
+        QTest::addColumn<int>("partHeight");
+        QTest::newRow("plain") << 0 << 700;
+        QTest::newRow("parts smaller than the view") << 0 << 130;
+        QTest::newRow("footer") << 40 << 700;
+        QTest::newRow("footer, small parts") << 40 << 130;
+    }
+
+    void testTakeTop()
+    {
+        QFETCH(int, footer);
+        QFETCH(int, partHeight);
+        const auto source = page(4000);
+        const int contentHeight = ViewHeight - footer;
+        ScrollStitcher whole;
+        ScrollStitcher split;
+        QList<QImage> parts;
+        for (int y = 0; y <= 3200; y += 200) {
+            QImage image = view(source, y);
+            QPainter painter(&image);
+            painter.fillRect(0, contentHeight, Width, footer, Qt::darkGreen);
+            drawText(painter, {0, contentHeight, Width, footer}, 4, Qt::white);
+            painter.end();
+            QCOMPARE(whole.add(image), ScrollStitcher::Added);
+            QCOMPARE(split.add(image), ScrollStitcher::Added);
+            while (split.size().height() > partHeight + footer) {
+                parts.append(split.takeTop(partHeight));
+                QCOMPARE(parts.last().height(), partHeight);
+            }
+            QCOMPARE(split.totalHeight(), whole.totalHeight());
+        }
+        QVERIFY(parts.size() >= 4);
+        parts.append(split.result());
+        QCOMPARE(parts.last().size(), split.size());
+        // Put together, the parts are the whole image: nothing lost, nothing repeated.
+        const auto expected = whole.result();
+        int y = 0;
+        for (const auto &part : parts) {
+            QCOMPARE(part, expected.copy(0, y, Width, part.height()));
+            y += part.height();
+        }
+        QCOMPARE(y, expected.height());
+        QCOMPARE(expected.copy(0, 0, Width, 3200 + contentHeight), source.copy(0, 0, Width, 3200 + contentHeight));
+    }
+
     void testHighlightUnderPointer()
     {
         const auto source = page(2000);

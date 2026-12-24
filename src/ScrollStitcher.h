@@ -39,15 +39,28 @@ public:
     /// How many rows of the area scroll, i.e. are not part of a sticky header or footer.
     int scrollingHeight() const;
 
-    /// The size of the stitched image so far.
+    /// The size of the stitched image so far, without the rows that were taken out.
     QSize size() const;
 
+    /// How many rows have been stitched, including the ones that were taken out.
+    int totalHeight() const;
+
+    /// The stitched image so far, without the rows that were taken out.
     QImage result() const;
+
+    /**
+     * Take the top rows out of the stitched image, so that it doesn't grow without end. What's
+     * left continues exactly where they stop. A sticky footer can't be taken, as it belongs at
+     * the very end: then the returned image is lower than asked for.
+     */
+    QImage takeTop(int rows);
 
     /// Whether two images show the same thing, apart from details like a blinking text cursor.
     static bool isSame(const QImage &a, const QImage &b);
 
 private:
+    QImage rows(int from, int to, bool withFooter) const;
+
     struct Strip {
         QImage image; ///< The last `shift + footer` rows of a screenshot
         int shift;
@@ -58,6 +71,7 @@ private:
     QImage m_last;
     cv::Mat m_lastReduced;
     QList<Strip> m_strips;
+    int m_taken = 0;
     int m_lastShift = 0;
     int m_header = 0;
     int m_footer = 0;

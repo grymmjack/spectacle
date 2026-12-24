@@ -211,11 +211,16 @@ int ScrollStitcher::scrollingHeight() const
 
 QSize ScrollStitcher::size() const
 {
+    return {m_first.width(), totalHeight() - m_taken};
+}
+
+int ScrollStitcher::totalHeight() const
+{
     int height = m_first.height();
     for (const auto &strip : m_strips) {
         height += strip.shift;
     }
-    return {m_first.width(), height};
+    return height;
 }
 
 QImage ScrollStitcher::result() const
@@ -223,26 +228,58 @@ QImage ScrollStitcher::result() const
     if (m_strips.isEmpty()) {
         return m_first;
     }
-    QImage out(size(), m_first.format());
+    return rows(m_taken, totalHeight() - m_footer, true);
+}
+
+QImage ScrollStitcher::takeTop(int count)
+{
+    const int end = std::min(m_taken + count, totalHeight() - m_footer);
+    const QImage top = rows(m_taken, end, false);
+    if (top.isNull()) {
+        return top;
+    }
+    m_taken = end;
+    // Free what isn't needed anymore. Keep the heights, which say where the other strips are.
+    int bottom = m_first.height();
+    for (auto &strip : m_strips) {
+        bottom += strip.shift;
+        if (bottom > m_taken) {
+            break;
+        }
+        strip.image = {};
+    }
+    return top;
+}
+
+// Rows of the whole stitched image, not counting the footer, which can be added at the end.
+QImage ScrollStitcher::rows(int from, int to, bool withFooter) const
+{
+    QImage out(m_first.width(), to - from + (withFooter ? m_footer : 0), m_first.format());
     if (out.isNull()) {
-        return m_first;
+        return {};
     }
     out.setDevicePixelRatio(m_first.devicePixelRatio());
     out.setColorSpace(m_first.colorSpace());
 
-    int y = 0;
-    auto copyRows = [&out, &y](const QImage &from, int first, int count) {
-        const auto bytes = std::min(from.bytesPerLine(), out.bytesPerLine());
-        for (int row = 0; row < count; ++row) {
-            std::memcpy(out.scanLine(y++), from.constScanLine(first + row), bytes);
+    int outRow = 0;
+    int top = 0; // where the next piece starts in the whole image
+    auto copyRows = [&](const QImage &image, int first, int count) {
+        const auto bytes = std::min(image.bytesPerLine(), out.bytesPerLine());
+        for (int row = std::max(0, from - top); row < std::min(count, to - top); ++row) {
+            std::memcpy(out.scanLine(outRow++), image.constScanLine(first + row), bytes);
         }
+        top += count;
     };
     copyRows(m_first, 0, m_first.height() - m_footer);
     for (const auto &strip : m_strips) {
         // A footer that turned out smaller later on means this strip starts lower.
         copyRows(strip.image, strip.footer - m_footer, strip.shift);
     }
-    copyRows(m_last, m_last.height() - m_footer, m_footer);
+    if (withFooter) {
+        for (int row = m_last.height() - m_footer; row < m_last.height(); ++row) {
+            std::memcpy(out.scanLine(outRow++), m_last.constScanLine(row), std::min(m_last.bytesPerLine(), out.bytesPerLine()));
+        }
+    }
     return out;
 }
 

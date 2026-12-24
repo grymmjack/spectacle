@@ -24,19 +24,22 @@ struct ResultVariant;
  * Takes a scrolling screenshot: turns the mouse wheel over an area of the screen, takes a
  * screenshot after each turn and joins them, until the content stops moving.
  *
+ * Content that is too long for one image is split: partCaptured() is emitted for each full image,
+ * and finished() has the rest. No rows are lost or repeated in between.
+ *
  * Needs KWin on Wayland. Make one object per screenshot. It emits finished() or failed() once.
  */
 class ScrollCapture : public QObject
 {
     Q_OBJECT
-    /// Height of the image so far, in pixels.
+    /// Height of everything captured so far, in pixels.
     Q_PROPERTY(int capturedHeight READ capturedHeight NOTIFY capturedHeightChanged FINAL)
 
 public:
     enum Outcome {
         Complete, ///< Reached the end
         Stopped, ///< Stopped by the user
-        TooLong, ///< Reached the size limit
+        TooLong, ///< Reached the limit, for content that has no end
         NothingScrolled, ///< The image is just the selected area
         LostTrack, ///< The next part couldn't be lined up, so the image ends early
     };
@@ -56,10 +59,15 @@ public:
     /// Finish with what has been captured so far.
     Q_INVOKABLE void stop();
 
+    /// End without emitting anything.
+    void cancel();
+
     int capturedHeight() const;
 
 Q_SIGNALS:
     void capturedHeightChanged();
+    /// Part number `number` (from 1) is complete, and more follows.
+    void partCaptured(const QImage &image, int number);
     void finished(const QImage &image, ScrollCapture::Outcome outcome);
     void failed(const QString &message);
 
@@ -72,7 +80,7 @@ private:
     void finish(Outcome outcome);
     void fail(const QString &message);
     void end();
-    int maxHeight() const;
+    int partHeight() const;
 
     const QRect m_area;
     QQmlEngine *const m_engine;
@@ -91,6 +99,7 @@ private:
     qreal m_amount = 0; ///< How far the wheel turned since m_accepted
     qreal m_maxAmount; ///< Never turn the wheel further than this at once
     qreal m_pixelsPerAmount = 0; ///< Measured: how far this app scrolls
+    int m_parts = 0; ///< How many parts are complete
     int m_unmovedCount = 0;
     int m_noMatchCount = 0;
     bool m_done = false;
