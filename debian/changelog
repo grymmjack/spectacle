@@ -1,3 +1,12 @@
+kde-spectacle (4:6.3.6-0+mine5) trixie; urgency=medium
+
+  * Scrolling screenshots: don't end early when pictures load while scrolling
+    ("The content changed while scrolling").
+  * Wait for pictures that load slowly, and fill in those that appear later,
+    instead of leaving them blank.
+
+ -- Rick Christy <grymmjack@gmail.com>  Thu, 24 Dec 2026 11:20:00 -0500
+
 kde-spectacle (4:6.3.6-0+mine4) trixie; urgency=medium
 
   * Scrolling screenshots no longer end at 30000 pixels: longer content is
