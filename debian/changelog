@@ -1,3 +1,11 @@
+kde-spectacle (4:6.3.6-0+mine3) trixie; urgency=medium
+
+  * Scrolling screenshots: select a region, then press S or click Scroll. It
+    scrolls to the end and joins the pages into one image; Esc stops early.
+    The desktop file now requests KWin's fake input protocol for this.
+
+ -- Rick Christy <grymmjack@gmail.com>  Thu, 24 Dec 2026 09:15:00 -0500
+
 kde-spectacle (4:6.3.6-0+mine2) trixie; urgency=medium
 
   * Copy row in the toolbar: "Copy: 25% 50% 100% 200%" (Ctrl+Alt+C,
