@@ -98,9 +98,12 @@ private:
     bool m_moved = false; ///< Whether the content changed since the last scroll
     qreal m_amount = 0; ///< How far the wheel turned since m_accepted
     qreal m_maxAmount; ///< Never turn the wheel further than this at once
+    int m_patience; ///< How long to wait for missing content, in ms
+    int m_waited = 0; ///< How long it has waited for that since the last scroll
     qreal m_pixelsPerAmount = 0; ///< Measured: how far this app scrolls
     int m_parts = 0; ///< How many parts are complete
     int m_unmovedCount = 0;
+    int m_lateCount = 0; ///< How often content loaded without the area scrolling
     int m_noMatchCount = 0;
     bool m_done = false;
 };

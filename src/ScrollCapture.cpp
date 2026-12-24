@@ -37,8 +37,14 @@ static constexpr auto LoadMoreDelay = 1000ms;
 
 // The first turn of the wheel is one notch: some apps scroll 10 times as far as others.
 static constexpr qreal FirstAmount = 15;
-// Scroll this much of the scrolling part's height at once. The rest is overlap.
-static constexpr qreal PageFraction = 0.6;
+// Scroll this much of the scrolling part's height at once. The rest is overlap. Less than half, so
+// that everything is seen twice: pictures that weren't loaded the first time get filled in.
+static constexpr qreal PageFraction = 0.48;
+// How long to wait for something that seems to be missing, such as pictures that load slowly.
+// Less and less if that turns out to be in vain.
+static constexpr int MaxPatience = 4000;
+static constexpr int MinPatience = 500;
+static constexpr auto LoadingInterval = 150ms;
 
 // Longer content is split into parts of this size. QPainter can't draw beyond 32767 pixels, and a
 // screenshot being annotated is in memory several times at 4 bytes per pixel.
@@ -57,6 +63,7 @@ ScrollCapture::ScrollCapture(const QRect &area, QQmlEngine *engine, QObject *par
     , m_area(area)
     , m_engine(engine)
     , m_maxAmount(FirstAmount)
+    , m_patience(MaxPatience)
 {
     m_screenshotTimer.setSingleShot(true);
     connect(&m_screenshotTimer, &QTimer::timeout, this, &ScrollCapture::takeScreenshot);
@@ -123,7 +130,7 @@ int ScrollCapture::capturedHeight() const
 
 int ScrollCapture::partHeight() const
 {
-    return std::min(MaxPartHeight, MaxPartPixels / std::max(1, m_accepted.width()));
+    return std::min({MaxPartHeight, MaxPartPixels / std::max(1, m_accepted.width()), 32700 - m_accepted.height()});
 }
 
 void ScrollCapture::showOverlay()
@@ -185,18 +192,28 @@ void ScrollCapture::onScreenshot(const ResultVariant &result)
     m_moved = m_moved || m_accepted.isNull() || !ScrollStitcher::isSame(image, m_accepted);
 
     const auto elapsed = m_sinceScroll.elapsed();
-    if ((still && (m_moved || elapsed > ReactionTime)) || elapsed > SettleTimeout) {
-        onSettled(image);
-    } else {
+    if (!((still && (m_moved || elapsed > ReactionTime)) || elapsed > SettleTimeout + m_waited)) {
         m_screenshotTimer.start(SettleInterval);
+        return;
     }
+    if (m_moved && m_stitcher.looksIncomplete(image)) {
+        if (m_waited < m_patience) {
+            m_waited += std::chrono::milliseconds(LoadingInterval).count();
+            m_screenshotTimer.start(LoadingInterval);
+            return;
+        }
+        m_patience = std::max(MinPatience, m_patience / 2);
+    } else {
+        m_patience = m_waited > 0 ? MaxPatience : std::min(MaxPatience, m_patience * 5 / 4);
+    }
+    onSettled(image);
 }
 
 void ScrollCapture::onSettled(const QImage &image)
 {
     const bool first = m_accepted.isNull();
     const auto result = m_stitcher.add(image, qRound(m_amount * m_pixelsPerAmount));
-    qCDebug(SPECTACLE_LOG) << "Scroll capture: wheel" << m_amount << "result" << result << "moved" << m_stitcher.lastShift() << "height" << capturedHeight();
+    qCDebug(SPECTACLE_LOG) << "Scroll capture: wheel" << m_amount << "result" << result << "moved" << m_stitcher.lastShift() << "height" << capturedHeight() << "filled in" << m_stitcher.lastFilledIn() << "waited" << m_waited;
 
     if (result == ScrollStitcher::NoMatch) {
         // Scrolled too far, or the content changed. Go back half of the way and look again.
@@ -212,6 +229,10 @@ void ScrollCapture::onSettled(const QImage &image)
     }
 
     if (result == ScrollStitcher::Unmoved) {
+        // Still loading at the end. But don't wait forever for something that keeps changing.
+        if (m_stitcher.lastFilledIn() > 0 && ++m_lateCount <= 5) {
+            m_unmovedCount = 0;
+        }
         if (++m_unmovedCount > 1) {
             finish(m_accepted.height() == capturedHeight() ? NothingScrolled : Complete);
             return;
@@ -229,14 +250,15 @@ void ScrollCapture::onSettled(const QImage &image)
 
     m_accepted = image;
     m_unmovedCount = 0;
+    m_lateCount = 0;
     m_noMatchCount = 0;
     Q_EMIT capturedHeightChanged();
     if (m_maxAmount <= 0) {
         finish(Stopped);
         return;
     }
-    // Only split when there is a bit more than one part, so that the last one isn't a sliver.
-    if (m_stitcher.size().height() > partHeight() + partHeight() / 16) {
+    // Keep at least one screenful: it can still be filled in, and the last part isn't a sliver.
+    if (m_stitcher.size().height() > partHeight() + m_accepted.height()) {
         const auto part = m_stitcher.takeTop(partHeight());
         if (part.isNull()) {
             finish(TooLong); // out of memory
@@ -272,6 +294,7 @@ void ScrollCapture::scroll(qreal amount)
     m_input->movePointer(QPointF(m_area.x() + m_area.width() / 2.0, m_area.y() + m_area.height() / 4.0));
     m_input->scroll(amount);
     m_moved = false;
+    m_waited = 0;
     m_previous = {};
     m_sinceScroll.start();
     m_screenshotTimer.start(SettleInterval);

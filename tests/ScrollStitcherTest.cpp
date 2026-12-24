@@ -198,6 +198,90 @@ private Q_SLOTS:
         QCOMPARE(stitcher.lastShift(), 310);
     }
 
+    void testLateContent_data()
+    {
+        QTest::addColumn<QList<bool>>("loaded");
+        QTest::newRow("some") << QList<bool>{true, false, true, true, false, false, true, true};
+        QTest::newRow("none, then all") << QList<bool>{false, false, false, false, false, false, false, true};
+        QTest::newRow("last one late") << QList<bool>{true, true, true, true, true, true, true, false};
+        QTest::newRow("every other time") << QList<bool>{false, true, false, true, false, true, false, true};
+    }
+
+    void testLateContent()
+    {
+        // Cards with a big picture and a little text, like a shop or game library.
+        QFETCH(QList<bool>, loaded);
+        constexpr int Card = 150;
+        auto cards = [](bool pictures) {
+            QImage image(Width, 2400, QImage::Format_RGBA8888_Premultiplied);
+            image.fill(QColor(27, 40, 56));
+            QPainter painter(&image);
+            for (int i = 0; i < image.height() / Card; ++i) {
+                const int y = i * Card;
+                painter.fillRect(20, y, 640, Card - 10, QColor(22, 32, 45));
+                drawText(painter, {330, y + 10, 200, 30}, i, Qt::white);
+                painter.fillRect(340, y + 100, 90, 25, QColor(60, 70, 85)); // same on all cards
+                if (pictures) {
+                    QRandomGenerator random(i + 100);
+                    for (int n = 0; n < 400; ++n) {
+                        painter.fillRect(30 + random.bounded(260), y + 10 + random.bounded(110), 20, 10, QColor::fromRgb(random.generate()));
+                    }
+                }
+            }
+            return image;
+        };
+        const auto with = cards(true);
+        const auto without = cards(false);
+        const int step = 230;
+        // At each position, the pictures may be missing in the part that is still visible at the next
+        // one, where they have loaded.
+        ScrollStitcher stitcher;
+        int y = 0;
+        for (bool isLoaded : loaded) {
+            auto image = view(with, y);
+            if (!isLoaded) {
+                const int known = y == 0 ? step : ViewHeight - step;
+                QPainter painter(&image);
+                painter.setCompositionMode(QPainter::CompositionMode_Source);
+                painter.drawImage(QPoint(0, known), without, QRect(0, y + known, Width, ViewHeight - known));
+            }
+            if (y > 0 && loaded.first(y / step).count(false) == 0) {
+                QCOMPARE(stitcher.looksIncomplete(image), !isLoaded);
+            }
+            QCOMPARE(stitcher.add(image, y ? step : 0), ScrollStitcher::Added);
+            if (y) {
+                QCOMPARE(stitcher.lastShift(), step);
+            }
+            y += step;
+        }
+        if (!loaded.last()) {
+            QCOMPARE(stitcher.add(view(with, y - step), step), ScrollStitcher::Unmoved);
+            QVERIFY(stitcher.lastFilledIn() > 0);
+        }
+        const int height = y - step + ViewHeight;
+        QCOMPARE(stitcher.result(), with.copy(0, 0, Width, height));
+    }
+
+    void testLatePlainPicture()
+    {
+        // A picture with little in it, only partly visible at first.
+        auto source = page(1200);
+        QPainter(&source).fillRect(0, 350, 400, 250, Qt::white);
+        auto loaded = source;
+        {
+            QPainter painter(&loaded);
+            painter.fillRect(20, 360, 360, 230, QColor(46, 110, 108));
+            painter.setBrush(QColor(230, 20, 150));
+            painter.setPen(Qt::NoPen);
+            painter.drawEllipse(100, 400, 60, 60);
+        }
+        ScrollStitcher stitcher;
+        QCOMPARE(stitcher.add(view(source, 0)), ScrollStitcher::Added);
+        QCOMPARE(stitcher.add(view(loaded, 240), 240), ScrollStitcher::Added);
+        QCOMPARE(stitcher.lastShift(), 240);
+        QCOMPARE(stitcher.result(), loaded.copy(0, 0, Width, 740));
+    }
+
     void testNoMatch()
     {
         const auto source = page(3000);

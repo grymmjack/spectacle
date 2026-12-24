@@ -16,6 +16,9 @@
  * wheel event into very different distances. Parts that stay in place are recognized:
  * - sticky headers and footers appear once in the result, not once per page;
  * - sidebars and a scroll bar on the right edge don't disturb the measurement.
+ *
+ * Pictures that load late are filled in: where the next screenshot shows the same part of the
+ * content with more in it, that is what ends up in the result.
  */
 class ScrollStitcher
 {
@@ -35,6 +38,15 @@ public:
 
     /// How many pixels the content moved between the last two added images.
     int lastShift() const;
+
+    /// How many rows the last added image filled in, because their content had not loaded before.
+    int lastFilledIn() const;
+
+    /**
+     * Whether something seems to be missing in this screenshot: a part that normally has something
+     * in it all the way down, such as a column of pictures, has a much longer gap than usual.
+     */
+    bool looksIncomplete(const QImage &image) const;
 
     /// How many rows of the area scroll, i.e. are not part of a sticky header or footer.
     int scrollingHeight() const;
@@ -60,6 +72,8 @@ public:
 
 private:
     QImage rows(int from, int to, bool withFooter) const;
+    int fillIn(const QImage &image, const cv::Mat &after, int shift, int header);
+    void replaceRow(int row, const uchar *data);
 
     struct Strip {
         QImage image; ///< The last `shift + footer` rows of a screenshot
@@ -73,6 +87,8 @@ private:
     QList<Strip> m_strips;
     int m_taken = 0;
     int m_lastShift = 0;
+    int m_lastFilledIn = 0;
+    QList<std::vector<int>> m_gaps; ///< Longest gap per column of recent images, see longestGaps()
     int m_header = 0;
     int m_footer = 0;
 };
