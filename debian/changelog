@@ -1,3 +1,12 @@
+kde-spectacle (4:6.3.6-0+mine4) trixie; urgency=medium
+
+  * Scrolling screenshots no longer end at 30000 pixels: longer content is
+    split into several images, saved as they fill up (_part01, _part02...).
+  * Wide selections get the full 30000 pixels per image too (up to 4000
+    pixels wide).
+
+ -- Rick Christy <grymmjack@gmail.com>  Thu, 24 Dec 2026 10:50:00 -0500
+
 kde-spectacle (4:6.3.6-0+mine3) trixie; urgency=medium
 
   * Scrolling screenshots: select a region, then press S or click Scroll. It
