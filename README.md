@@ -41,6 +41,20 @@ Language reads other languages if their Tesseract data is installed (e.g.
 coloured bars, sidebars, terminals. Known limit: fonts with a dotted or slashed
 zero (e.g. Hack) at very small sizes can read 0 as 8, 6 or @.
 
+**Scrolling screenshots.** Select a region over something that scrolls and press
+S, or click Scroll in the toolbar. Spectacle turns the mouse wheel over the
+region, down to the end, and joins the pages into one image. Esc (or the Print
+key) stops early and keeps what it has so far. Leave the mouse alone meanwhile.
+
+- It starts at the current scroll position, so scroll to the top first if you
+  want everything.
+- Sticky headers and footers appear once. A sidebar or floating button that
+  stays in place repeats, so leave it out of the selection.
+- The region must be at least 80x80. A taller one needs fewer steps.
+- The image ends at 30000 pixels high, or 60 megapixels.
+- Annotations made before scrolling are dropped; annotate the result instead.
+- It needs Plasma on Wayland.
+
 The branch also includes the upstream fixes Debian applies to its 6.3.5
 package.
 

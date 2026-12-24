@@ -19,10 +19,12 @@
 #include "Gui/ExportMenu.h"
 #include "Gui/HelpMenu.h"
 #include "Gui/OptionsMenu.h"
+#include "Platforms/ImagePlatformKWin.h"
 #include "Platforms/ImagePlatformXcb.h"
 #include "Platforms/VideoPlatform.h"
 #include "ShortcutActions.h"
 #include "PlasmaVersion.h"
+#include "spectacle_debug.h"
 // generated
 #include "Config.h"
 #include "settings.h"
@@ -642,6 +644,74 @@ void SpectacleCore::showOcrMessage(const QString &text, bool error)
     }
 }
 
+bool SpectacleCore::scrollCaptureAvailable() const
+{
+    return ScrollCapture::isSupported() && qobject_cast<ImagePlatformKWin *>(m_imagePlatform.get());
+}
+
+bool SpectacleCore::startScrollCapture()
+{
+    if (m_videoMode || m_scrollCapture || !scrollCaptureAvailable() || CaptureWindow::instances().isEmpty()) {
+        return false;
+    }
+    const auto selection = SelectionEditor::instance()->selection()->normalized();
+    // Only whole logical pixels: KWin takes integers.
+    const QRect area(QPoint(qCeil(selection.left()), qCeil(selection.top())), //
+                     QPoint(qFloor(selection.right()) - 1, qFloor(selection.bottom()) - 1));
+    if (area.width() < ScrollCapture::MinimumHeight || area.height() < ScrollCapture::MinimumHeight) {
+        return false;
+    }
+    if (Settings::rememberSelectionRect() == Settings::Always) {
+        Settings::setSelectionRect(selection.toAlignedRect());
+    }
+
+    m_scrollCapture = new ScrollCapture(area, getQmlEngine(), this);
+    connect(m_scrollCapture, &ScrollCapture::finished, this, &SpectacleCore::onScrollCaptureFinished);
+    connect(m_scrollCapture, &ScrollCapture::failed, this, [this](const QString &message) {
+        m_scrollCapture->deleteLater();
+        m_scrollCapture.clear();
+        Q_EMIT m_imagePlatform->newScreenshotFailed(message);
+    });
+    // Hide the overlay to uncover the content, but delete it later: this is called from its QML.
+    SpectacleWindow::setVisibilityForAll(QWindow::Hidden);
+    QMetaObject::invokeMethod(
+        this,
+        [this] {
+            deleteWindows();
+            m_scrollCapture->start();
+        },
+        Qt::QueuedConnection);
+    return true;
+}
+
+void SpectacleCore::onScrollCaptureFinished(const QImage &image, ScrollCapture::Outcome outcome)
+{
+    m_scrollCapture->deleteLater();
+    m_scrollCapture.clear();
+    // From here on it's a screenshot like any other.
+    Q_EMIT m_imagePlatform->newScreenshotTaken(image);
+
+    QString message;
+    switch (outcome) {
+    case ScrollCapture::Complete:
+    case ScrollCapture::Stopped:
+        return;
+    case ScrollCapture::TooLong:
+        message = i18nc("@info", "The screenshot reached the maximum size, so it ends before the end of the content.");
+        break;
+    case ScrollCapture::NothingScrolled:
+        message = i18nc("@info", "Nothing scrolled in the selected area.");
+        break;
+    case ScrollCapture::LostTrack:
+        message = i18nc("@info", "The content changed while scrolling, so the screenshot ends early.");
+        break;
+    }
+    qCWarning(SPECTACLE_LOG).noquote() << message;
+    if (auto viewer = ViewerWindow::instance()) {
+        viewer->showOcrMessage(message);
+    }
+}
+
 SpectacleCore::~SpectacleCore() noexcept
 {
     s_self = nullptr;
@@ -720,6 +790,11 @@ void SpectacleCore::activate(const QStringList &arguments, const QString &workin
         // BUG: https://bugs.kde.org/show_bug.cgi?id=481471
         // TODO: find a way to support screenshot shortcuts while recording?
         finishRecording();
+        return;
+    }
+    if (m_scrollCapture) {
+        // The Print key finishes a scrolling screenshot, like a recording.
+        m_scrollCapture->stop();
         return;
     }
     if (!workingDirectory.isEmpty()) {
@@ -1418,6 +1493,10 @@ QString SpectacleCore::timeFromMilliseconds(qint64 milliseconds) const
 void SpectacleCore::activateAction(const QString &actionName, const QVariant &parameter)
 {
     Q_UNUSED(parameter)
+    if (m_scrollCapture) {
+        m_scrollCapture->stop();
+        return;
+    }
     m_startMode = StartMode::DBus;
     if (m_videoPlatform->isRecording()) {
         // BUG: https://bugs.kde.org/show_bug.cgi?id=481471

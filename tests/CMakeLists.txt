@@ -24,3 +24,12 @@ ecm_add_test(
     LINK_LIBRARIES  Qt::Test
         Qt::PrintSupport Qt::Qml KF6::I18n KF6::ConfigCore KF6::GlobalAccel KF6::KIOCore KF6::WindowSystem KF6::XmlGui KF6::GuiAddons KF6::PrisonScanner
 )
+
+ecm_add_test(
+    ScrollStitcherTest.cpp
+    ../src/ScrollStitcher.cpp
+    TEST_NAME "scroll_stitcher_test"
+    LINK_LIBRARIES Qt::Test Qt::Gui ${OpenCV_LIBRARIES}
+)
+target_compile_options(scroll_stitcher_test PRIVATE -fexceptions)
+target_include_directories(scroll_stitcher_test PRIVATE ${OpenCV_INCLUDE_DIRS})

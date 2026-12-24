@@ -14,6 +14,8 @@ ButtonGrid {
     property bool showUndoRedo: false
     property bool showNewScreenshotButton: true
     property bool showOptionsMenu: true
+    property bool showScrollCapture: false
+    property bool scrollCaptureEnabled: true
 
     component ToolButton: QQC.ToolButton {
         implicitHeight: QmlUtils.iconTextButtonHeight
@@ -96,6 +98,18 @@ ButtonGrid {
         CopyPercentButton { percent: 50; shortcut: "Ctrl+Shift+C" }
         CopyPercentButton { percent: 100; shortcut: "Ctrl+C" }
         CopyPercentButton { percent: 200; shortcut: "Ctrl+Alt+Shift+C" }
+    }
+
+    // Only in the region overlay: scroll the selected area and join the pages.
+    ToolButton {
+        id: scrollCaptureButton
+        visible: root.showScrollCapture && !SpectacleCore.videoMode && SpectacleCore.scrollCaptureAvailable
+        enabled: root.scrollCaptureEnabled
+        icon.name: "arrow-down-double"
+        text: i18nc("@action:button take a scrolling screenshot", "Scroll")
+        QQC.ToolTip.text: i18nc("@info:tooltip", "Scroll down to the end and capture all of it (S)")
+        QQC.ToolTip.visible: hovered || pressed
+        onClicked: SpectacleCore.startScrollCapture()
     }
 
     // OCR: copy the screenshot's text to the clipboard. Ctrl+O (Shottr uses Cmd+O).

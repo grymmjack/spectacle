@@ -7,6 +7,7 @@
 
 #include <QEventLoopLocker>
 #include <QObject>
+#include <QPointer>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QVariantAnimation>
@@ -20,6 +21,7 @@
 #include "Gui/ViewerWindow.h"
 #include "Platforms/PlatformLoader.h"
 #include "RecordingModeModel.h"
+#include "ScrollCapture.h"
 #include "VideoFormatModel.h"
 #include "settings.h"
 
@@ -43,6 +45,7 @@ class SpectacleCore : public QObject
     Q_PROPERTY(AnnotationDocument *annotationDocument READ annotationDocument CONSTANT FINAL)
     Q_PROPERTY(bool ocrAvailable READ ocrAvailable NOTIFY ocrStatusChanged FINAL)
     Q_PROPERTY(OcrManager::OcrStatus ocrStatus READ ocrStatus NOTIFY ocrStatusChanged FINAL)
+    Q_PROPERTY(bool scrollCaptureAvailable READ scrollCaptureAvailable CONSTANT FINAL)
 
 public:
     enum class StartMode {
@@ -89,6 +92,13 @@ public:
      * @param languageCode one-off Tesseract language (e.g. "deu"); empty uses Settings::ocrLanguages()
      */
     Q_INVOKABLE bool startOcrExtraction(const QString &languageCode = QString());
+
+    bool scrollCaptureAvailable() const;
+    /**
+     * Take a scrolling screenshot of the area selected in the capture overlay: scroll down to the
+     * end and join the pages into one image.
+     */
+    Q_INVOKABLE bool startScrollCapture();
 
     ExportManager::Actions autoExportActions() const;
 
@@ -137,6 +147,7 @@ private:
     bool performOcrExtraction(const QString &languageCode);
     void showOcrMessage(const QString &text, bool error = false);
     bool m_ocrExportInProgress = false;
+    void onScrollCaptureFinished(const QImage &image, ScrollCapture::Outcome outcome);
 
     explicit SpectacleCore(QObject *parent = nullptr);
 
@@ -171,6 +182,7 @@ private:
     std::unique_ptr<QTimer> m_annotationSyncTimer;
     std::unique_ptr<QVariantAnimation> m_delayAnimation;
     std::unique_ptr<QEventLoopLocker> m_eventLoopLocker;
+    QPointer<ScrollCapture> m_scrollCapture;
 
     // Use ViewerWindow::instance() to get the viewer window.
     ViewerWindow::UniquePointer m_viewerWindow = {nullptr, nullptr};

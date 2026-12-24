@@ -30,6 +30,8 @@ target_sources(spectacle PRIVATE
     OcrManager.cpp
     PlasmaVersion.cpp
     ScreenShotEffect.cpp
+    ScrollCapture.cpp
+    ScrollStitcher.cpp
     SpectacleCore.cpp
     SpectacleDBusAdapter.cpp
     ShortcutActions.cpp
@@ -57,6 +59,7 @@ target_sources(spectacle PRIVATE
     Gui/SettingsDialog/SettingsDialog.cpp
     Gui/SettingsDialog/GeneralOptionsPage.cpp
     Gui/SettingsDialog/ShortcutsOptionsPage.cpp
+    Platforms/FakeInput.cpp
     Platforms/PlatformLoader.cpp
     Platforms/ImagePlatform.cpp
     Platforms/PlatformNull.cpp
@@ -88,6 +91,7 @@ if (Qt6_VERSION VERSION_GREATER_EQUAL "6.8.0")
 endif()
 qt6_generate_wayland_protocol_client_sources(spectacle FILES
     ${PLASMA_WAYLAND_PROTOCOLS_DIR}/zkde-screencast-unstable-v1.xml
+    ${PLASMA_WAYLAND_PROTOCOLS_DIR}/fake-input.xml
     ${private_code_option}
 )
 
@@ -192,6 +196,7 @@ qt_target_qml_sources(spectacle
     Gui/SavedAndLocationCopied.qml
     Gui/SavedMessage.qml
     Gui/ScreenshotFailedMessage.qml
+    Gui/ScrollCaptureOverlay.qml
     Gui/ScreenshotView.qml
     Gui/ShareErrorMessage.qml
     Gui/SharedMessage.qml

@@ -34,6 +34,21 @@ MouseArea {
 
     readonly property Selection selection: SelectionEditor.selection
 
+    // Scrolling screenshot. Same rules as the single-key tool shortcuts: not while typing text.
+    readonly property bool canScrollCapture: SpectacleCore.scrollCaptureAvailable
+        && selection.width >= 80 && selection.height >= 80
+    readonly property bool textEditing: {
+        const doc = SpectacleCore.annotationDocument
+        return (doc.selectedItem.options & AnnotationTool.TextOption)
+            && ((doc.tool.options & AnnotationTool.TextOption)
+                || doc.tool.type === AnnotationTool.SelectTool)
+    }
+    Shortcut {
+        sequence: "S"
+        enabled: root.canScrollCapture && !root.textEditing
+        onActivated: SpectacleCore.startScrollCapture()
+    }
+
     AnnotationEditor {
         id: annotations
         anchors.fill: parent
@@ -445,6 +460,8 @@ MouseArea {
                 focusPolicy: Qt.NoFocus
                 displayMode: QQC.AbstractButton.TextBesideIcon
                 showSizeLabel: mainToolBar.valignment === ssToolTip.valignment
+                showScrollCapture: true
+                scrollCaptureEnabled: root.canScrollCapture
                 imageSize: Geometry.rawSize(root.selection.size, SelectionEditor.devicePixelRatio)
             }
 
