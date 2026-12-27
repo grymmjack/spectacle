@@ -33,6 +33,7 @@ target_sources(spectacle PRIVATE
     ScrollCapture.cpp
     ScrollStitcher.cpp
     SpectacleCore.cpp
+    TallPngWriter.cpp
     SpectacleDBusAdapter.cpp
     ShortcutActions.cpp
     VideoFormatModel.cpp
@@ -112,6 +113,7 @@ target_compile_options (spectacle PRIVATE -fexceptions)
 target_include_directories(spectacle PUBLIC ${OpenCV_INCLUDE_DIRS})
 
 target_link_libraries(spectacle PRIVATE
+    ZLIB::ZLIB
     Qt::Concurrent
     Qt::DBus
     Qt::PrintSupport

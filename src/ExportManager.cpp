@@ -601,12 +601,6 @@ bool ExportManager::save(const QUrl &url)
     return saveSucceded;
 }
 
-bool ExportManager::saveImage(const QImage &image, const QUrl &url)
-{
-    setImage(image);
-    return save(url);
-}
-
 bool ExportManager::isFileExists(const QUrl &url) const
 {
     if (!(url.isValid())) {

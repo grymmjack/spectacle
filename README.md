@@ -51,10 +51,10 @@ key) stops early and keeps what it has so far. Leave the mouse alone meanwhile.
 - Sticky headers and footers appear once. A sidebar or floating button that
   stays in place repeats, so leave it out of the selection.
 - The region must be at least 80x80. A taller one needs fewer steps.
-- Long content is split into several images of up to 30000 pixels high, because
-  the editor can't handle more. They are saved as they fill up, named
-  `…_part01.png`, `…_part02.png` and so on, with no rows lost or repeated
-  between them. The last one opens when it's done. It stops after 100 parts.
+- Up to 32000 pixels high, the result opens in the editor as usual. Anything
+  taller is saved straight to one PNG file, however long the page is (up to a
+  million pixels), and a notification tells you where. Many apps can't open such
+  an image: GIMP can, Gwenview and Chrome gave up on one of 1785x447618.
 - If pictures load slowly, it waits up to 4 seconds per step for them. One that
   takes longer can still be missing.
 - Annotations made before scrolling are dropped; annotate the result instead.
@@ -69,8 +69,8 @@ Only for Debian 13 (trixie) with Plasma 6.3. The quick way is the ready-made
 package from the [releases page](https://github.com/grymmjack/spectacle/releases):
 
 ```sh
-wget https://github.com/grymmjack/spectacle/releases/download/v6.3.6-mine5/kde-spectacle_6.3.6-0+mine5_amd64.deb
-sudo apt install -y ./kde-spectacle_6.3.6-0+mine5_amd64.deb
+wget https://github.com/grymmjack/spectacle/releases/download/v6.3.6-mine6/kde-spectacle_6.3.6-0+mine6_amd64.deb
+sudo apt install -y ./kde-spectacle_6.3.6-0+mine6_amd64.deb
 sudo apt-mark hold kde-spectacle
 ```
 
@@ -81,7 +81,7 @@ in a trixie container, so no build dependencies go on your system.
 git clone -b mine https://github.com/grymmjack/spectacle.git
 cd spectacle
 packaging/build-deb.sh
-sudo apt install -y ./packaging/out/kde-spectacle_6.3.6-0+mine5_amd64.deb
+sudo apt install -y ./packaging/out/kde-spectacle_6.3.6-0+mine6_amd64.deb
 sudo apt-mark hold kde-spectacle
 ```
 
@@ -94,7 +94,7 @@ afterwards so the new one starts.
 ### Update
 
 Pull, give the build a new version at the top of `debian/changelog` (e.g.
-`4:6.3.6-0+mine6`), build, and install it over the held package:
+`4:6.3.6-0+mine7`), build, and install it over the held package:
 
 ```sh
 git pull

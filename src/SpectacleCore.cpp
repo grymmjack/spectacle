@@ -23,6 +23,7 @@
 #include "Platforms/ImagePlatformXcb.h"
 #include "Platforms/VideoPlatform.h"
 #include "ShortcutActions.h"
+#include "TallPngWriter.h"
 #include "PlasmaVersion.h"
 #include "spectacle_debug.h"
 // generated
@@ -32,10 +33,12 @@
 
 #include <KFormat>
 #include <KGlobalAccel>
+#include <KIO/OpenFileManagerWindowJob>
 #include <KIO/OpenUrlJob>
 #include <KLocalizedString>
 #include <KMessageBox>
 #include <KNotification>
+#include <KSystemClipboard>
 #include <KStatusNotifierItem>
 #include <KWindowSystem>
 #include <KX11Extras>
@@ -671,9 +674,9 @@ bool SpectacleCore::startScrollCapture()
         Settings::setSelectionRect(selection.toAlignedRect());
     }
 
-    m_scrollParts = 0;
+    m_tallPng.reset();
     m_scrollCapture = new ScrollCapture(area, getQmlEngine(), this);
-    connect(m_scrollCapture, &ScrollCapture::partCaptured, this, &SpectacleCore::onScrollCapturePart);
+    connect(m_scrollCapture, &ScrollCapture::rowsCaptured, this, &SpectacleCore::onScrollCaptureRows);
     connect(m_scrollCapture, &ScrollCapture::finished, this, &SpectacleCore::onScrollCaptureFinished);
     connect(m_scrollCapture, &ScrollCapture::failed, this, [this](const QString &message) {
         m_scrollCapture->deleteLater();
@@ -692,58 +695,81 @@ bool SpectacleCore::startScrollCapture()
     return true;
 }
 
-// "Screenshot.png" -> "Screenshot_part01.png"
-QUrl SpectacleCore::scrollCapturePartUrl(int number) const
+void SpectacleCore::onScrollCaptureRows(const QImage &image)
 {
-    const QString name = m_scrollPartsUrl.fileName();
-    const auto dot = name.lastIndexOf(u'.');
-    auto url = m_scrollPartsUrl.adjusted(QUrl::RemoveFilename);
-    url.setPath(url.path() + name.first(dot) + u"_part%1"_s.arg(number, 2, 10, QLatin1Char('0')) + name.sliced(dot));
-    return url;
-}
-
-void SpectacleCore::onScrollCapturePart(const QImage &image, int number)
-{
-    // The image is too long for the editor, so its parts are always saved, right away. That way
-    // they don't have to be kept in memory, and are safe if anything goes wrong later.
-    auto exportManager = ExportManager::instance();
-    if (number == 1) {
+    // Too tall for the editor, and for most image formats. It's written to a file as it grows.
+    const bool first = !m_tallPng;
+    if (first) {
+        auto exportManager = ExportManager::instance();
         exportManager->setImage(image);
         exportManager->updateTimestamp();
-        const auto wanted = outputUrl().fileName().contains(u'.') ? outputUrl() : exportManager->getAutosaveFilename();
-        m_scrollPartsUrl = wanted;
-        // Don't overwrite the parts of another screenshot.
-        const QString name = wanted.fileName();
-        const auto dot = name.lastIndexOf(u'.');
-        for (int i = 1; exportManager->isFileExists(scrollCapturePartUrl(1)); ++i) {
-            m_scrollPartsUrl = wanted.adjusted(QUrl::RemoveFilename);
-            m_scrollPartsUrl.setPath(m_scrollPartsUrl.path() + name.first(dot) + u"-%1"_s.arg(i) + name.sliced(dot));
+        QUrl url = outputUrl().fileName().contains(u'.') ? outputUrl() : exportManager->getAutosaveFilename();
+        if (!url.isLocalFile()) {
+            url = QUrl::fromLocalFile(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + u'/' + url.fileName());
         }
+        const QFileInfo info(url.toLocalFile());
+        QDir().mkpath(info.path());
+        const QString base = info.path() + u'/' + info.completeBaseName();
+        QString path = base + u".png"_s;
+        for (int i = 1; QFileInfo::exists(path); ++i) {
+            path = base + u"-%1.png"_s.arg(i);
+        }
+        m_tallPng = std::make_unique<TallPngWriter>(path);
     }
-    bool saved = false;
-    {
-        // An error message now would be a dialog under the overlay, with the content scrolling on.
-        const QSignalBlocker blocker(exportManager);
-        saved = exportManager->saveImage(image, scrollCapturePartUrl(number));
-    }
-    if (saved) {
-        m_scrollParts = number;
+    if (m_tallPng->append(image)) {
         return;
     }
-    // Such as a full disk. Stop, and show this part instead of losing it. That tries to save it
-    // again, which reports the error.
+
+    // Such as a full disk.
+    const auto message = i18nc("@info %1 is an error message", "The scrolling screenshot could not be saved, so it ends here: %1", m_tallPng->errorString());
+    qCWarning(SPECTACLE_LOG).noquote() << message;
     m_scrollCapture->cancel();
     m_scrollCapture->deleteLater();
     m_scrollCapture.clear();
-    QMetaObject::invokeMethod(
-        this,
-        [this, image, number] {
-            onNewScreenshot(image, autoExportActions() | ExportManager::Save, scrollCapturePartUrl(number));
-            const auto message = i18nc("@info", "Part %1 of the scrolling screenshot could not be saved, so it ends here. Save this image somewhere else to keep it.", number);
-            qCWarning(SPECTACLE_LOG).noquote() << message;
-            showOcrMessage(message, true);
-        },
-        Qt::QueuedConnection);
+    if (first) {
+        // Show what there is instead of losing it.
+        m_tallPng.reset();
+        QMetaObject::invokeMethod(
+            this,
+            [this, image, message] {
+                onNewScreenshot(image, ExportManager::NoActions, {});
+                showOcrMessage(message, true);
+            },
+            Qt::QueuedConnection);
+    } else {
+        QMetaObject::invokeMethod(
+            this,
+            [this, message] {
+                finishTallScreenshot(message);
+            },
+            Qt::QueuedConnection);
+    }
+}
+
+void SpectacleCore::finishTallScreenshot(const QString &message)
+{
+    QString text = message;
+    if (!m_tallPng->finish() && text.isEmpty()) {
+        text = i18nc("@info %1 is an error message", "It may be incomplete: %1", m_tallPng->errorString());
+        qCWarning(SPECTACLE_LOG).noquote() << text;
+    }
+    const auto size = m_tallPng->size();
+    const auto sizeText = i18nc("@info width and height in pixels", "It is %1×%2 pixels, too tall for Spectacle's editor and some other apps.", //
+                                QString::number(size.width()), QString::number(size.height()));
+    m_tallScreenshotMessage = text.isEmpty() ? sizeText : text + u' ' + sizeText;
+    const auto url = QUrl::fromLocalFile(m_tallPng->fileName());
+    m_tallPng.reset();
+
+    ExportManager::Actions actions = ExportManager::Save;
+    if (autoExportActions() & ExportManager::CopyPath || Settings::clipboardGroup() == Settings::PostScreenshotCopyLocation) {
+        auto data = new QMimeData();
+        data->setText(url.toLocalFile());
+        KSystemClipboard::instance()->setMimeData(data, QClipboard::Clipboard);
+        actions |= ExportManager::CopyPath;
+    }
+    // Without a window this shows a notification.
+    Q_EMIT ExportManager::instance()->imageExported(actions, url);
+    m_tallScreenshotMessage.clear();
 }
 
 void SpectacleCore::onScrollCaptureFinished(const QImage &image, ScrollCapture::Outcome outcome)
@@ -751,10 +777,8 @@ void SpectacleCore::onScrollCaptureFinished(const QImage &image, ScrollCapture::
     m_scrollCapture->deleteLater();
     m_scrollCapture.clear();
     // From here on it's a screenshot like any other.
-    if (m_scrollParts == 0) {
+    if (!m_tallPng) {
         Q_EMIT m_imagePlatform->newScreenshotTaken(image);
-    } else {
-        onNewScreenshot(image, autoExportActions() | ExportManager::Save, scrollCapturePartUrl(m_scrollParts + 1));
     }
 
     QString message;
@@ -775,10 +799,10 @@ void SpectacleCore::onScrollCaptureFinished(const QImage &image, ScrollCapture::
     if (!message.isEmpty()) {
         qCWarning(SPECTACLE_LOG).noquote() << message;
     }
-    if (m_scrollParts > 0) {
-        const auto parts = i18nc("@info", "This is the last of %1 images, because the content is too long for one. All of them are saved, as %2 to %3.",
-                                 m_scrollParts + 1, scrollCapturePartUrl(1).fileName(), scrollCapturePartUrl(m_scrollParts + 1).fileName());
-        message = message.isEmpty() ? parts : message + u' ' + parts;
+    if (m_tallPng) {
+        m_tallPng->append(image);
+        finishTallScreenshot(message);
+        return;
     }
     if (message.isEmpty()) {
         return;
@@ -1289,17 +1313,31 @@ void SpectacleCore::doNotify(ScreenCapture type, const ExportManager::Actions &a
         }
     }
 
-    if (!saveUrl.isEmpty()) {
-        notification->setUrls({saveUrl});
+    if (!m_tallScreenshotMessage.isEmpty()) {
+        notification->setText(notification->text() + u' ' + m_tallScreenshotMessage);
+    }
 
-        auto open = [saveUrl]() {
+    if (!saveUrl.isEmpty()) {
+        if (m_tallScreenshotMessage.isEmpty()) {
+            // This makes a preview, which is too much for a very tall image.
+            notification->setUrls({saveUrl});
+        }
+
+        const bool isTall = !m_tallScreenshotMessage.isEmpty();
+        auto open = [saveUrl, isTall]() {
+            if (isTall) {
+                // Many image viewers can't open it, so let the user choose what to do with it.
+                KIO::highlightInFileManager({saveUrl});
+                return;
+            }
             auto job = new KIO::OpenUrlJob(saveUrl);
             job->start();
         };
-        auto defaultAction = notification->addDefaultAction(i18nc("Open the screenshot we just saved", "Open"));
+        auto defaultAction = notification->addDefaultAction(isTall ? i18nc("@action:button", "Show in Folder") //
+                                                                   : i18nc("Open the screenshot we just saved", "Open"));
         connect(defaultAction, &KNotificationAction::activated, this, open);
 
-        if (type == ScreenCapture::Screenshot) {
+        if (type == ScreenCapture::Screenshot && m_tallScreenshotMessage.isEmpty()) {
             auto annotate = [saveUrl]() {
                 QProcess newInstance;
                 newInstance.setProgram(QCoreApplication::applicationFilePath());

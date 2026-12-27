@@ -1,3 +1,12 @@
+kde-spectacle (4:6.3.6-0+mine6) trixie; urgency=medium
+
+  * Scrolling screenshots of long pages are one image again, instead of
+    several _partNN images. Above 32000 pixels it is written directly to a PNG
+    file while scrolling, as it's too tall for the editor.
+  * Build-Depends: zlib1g-dev.
+
+ -- Rick Christy <grymmjack@gmail.com>  Thu, 24 Dec 2026 11:50:00 -0500
+
 kde-spectacle (4:6.3.6-0+mine5) trixie; urgency=medium
 
   * Scrolling screenshots: don't end early when pictures load while scrolling

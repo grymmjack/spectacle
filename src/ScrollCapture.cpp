@@ -46,12 +46,12 @@ static constexpr int MaxPatience = 4000;
 static constexpr int MinPatience = 500;
 static constexpr auto LoadingInterval = 150ms;
 
-// Longer content is split into parts of this size. QPainter can't draw beyond 32767 pixels, and a
-// screenshot being annotated is in memory several times at 4 bytes per pixel.
-static constexpr int MaxPartHeight = 30000;
-static constexpr int MaxPartPixels = 120'000'000;
+// The largest image to finish with. QPainter can't draw beyond 32767 pixels, and a screenshot being
+// annotated is in memory several times at 4 bytes per pixel. Longer content is handed over in pieces.
+static constexpr int MaxImageHeight = 32000;
+static constexpr int MaxImagePixels = 120'000'000;
 // For pages that load more forever.
-static constexpr int MaxParts = 100;
+static constexpr int MaxTotalHeight = 1'000'000;
 
 bool ScrollCapture::isSupported()
 {
@@ -128,9 +128,9 @@ int ScrollCapture::capturedHeight() const
     return m_stitcher.totalHeight();
 }
 
-int ScrollCapture::partHeight() const
+int ScrollCapture::maxImageHeight() const
 {
-    return std::min({MaxPartHeight, MaxPartPixels / std::max(1, m_accepted.width()), 32700 - m_accepted.height()});
+    return std::min(MaxImageHeight, MaxImagePixels / std::max(1, m_accepted.width()));
 }
 
 void ScrollCapture::showOverlay()
@@ -257,18 +257,17 @@ void ScrollCapture::onSettled(const QImage &image)
         finish(Stopped);
         return;
     }
-    // Keep at least one screenful: it can still be filled in, and the last part isn't a sliver.
-    if (m_stitcher.size().height() > partHeight() + m_accepted.height()) {
-        const auto part = m_stitcher.takeTop(partHeight());
-        if (part.isNull()) {
-            finish(TooLong); // out of memory
-            return;
+    // Keep one screenful: it can still be filled in.
+    if (m_handingOver || m_stitcher.size().height() > maxImageHeight()) {
+        const auto rows = m_stitcher.takeTop(m_stitcher.size().height() - m_accepted.height());
+        if (!rows.isNull()) {
+            m_handingOver = true;
+            Q_EMIT rowsCaptured(rows);
+            if (m_done) {
+                return; // stopped by the receiver
+            }
         }
-        Q_EMIT partCaptured(part, ++m_parts);
-        if (m_done) {
-            return; // stopped by the receiver
-        }
-        if (m_parts >= MaxParts) {
+        if (capturedHeight() >= MaxTotalHeight) {
             finish(TooLong);
             return;
         }
@@ -303,7 +302,7 @@ void ScrollCapture::scroll(qreal amount)
 void ScrollCapture::finish(Outcome outcome)
 {
     end();
-    qCDebug(SPECTACLE_LOG) << "Scroll capture: finished" << outcome << "height" << capturedHeight() << "full parts" << m_parts;
+    qCDebug(SPECTACLE_LOG) << "Scroll capture: finished" << outcome << "height" << capturedHeight() << "in pieces" << m_handingOver;
     Q_EMIT finished(m_stitcher.result(), outcome);
 }
 

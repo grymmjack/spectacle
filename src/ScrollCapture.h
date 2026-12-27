@@ -24,8 +24,8 @@ struct ResultVariant;
  * Takes a scrolling screenshot: turns the mouse wheel over an area of the screen, takes a
  * screenshot after each turn and joins them, until the content stops moving.
  *
- * Content that is too long for one image is split: partCaptured() is emitted for each full image,
- * and finished() has the rest. No rows are lost or repeated in between.
+ * Content that is too long for a QImage to be useful is handed over in pieces: rowsCaptured() is
+ * emitted for each, and finished() has the rest. No rows are lost or repeated in between.
  *
  * Needs KWin on Wayland. Make one object per screenshot. It emits finished() or failed() once.
  */
@@ -66,8 +66,8 @@ public:
 
 Q_SIGNALS:
     void capturedHeightChanged();
-    /// Part number `number` (from 1) is complete, and more follows.
-    void partCaptured(const QImage &image, int number);
+    /// These rows are complete, and more follow. Only emitted for long content.
+    void rowsCaptured(const QImage &image);
     void finished(const QImage &image, ScrollCapture::Outcome outcome);
     void failed(const QString &message);
 
@@ -80,7 +80,7 @@ private:
     void finish(Outcome outcome);
     void fail(const QString &message);
     void end();
-    int partHeight() const;
+    int maxImageHeight() const;
 
     const QRect m_area;
     QQmlEngine *const m_engine;
@@ -101,7 +101,7 @@ private:
     int m_patience; ///< How long to wait for missing content, in ms
     int m_waited = 0; ///< How long it has waited for that since the last scroll
     qreal m_pixelsPerAmount = 0; ///< Measured: how far this app scrolls
-    int m_parts = 0; ///< How many parts are complete
+    bool m_handingOver = false; ///< Whether rowsCaptured() has been emitted
     int m_unmovedCount = 0;
     int m_lateCount = 0; ///< How often content loaded without the area scrolling
     int m_noMatchCount = 0;

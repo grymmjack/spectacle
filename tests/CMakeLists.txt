@@ -33,3 +33,10 @@ ecm_add_test(
 )
 target_compile_options(scroll_stitcher_test PRIVATE -fexceptions)
 target_include_directories(scroll_stitcher_test PRIVATE ${OpenCV_INCLUDE_DIRS})
+
+ecm_add_test(
+    TallPngWriterTest.cpp
+    ../src/TallPngWriter.cpp
+    TEST_NAME "tall_png_writer_test"
+    LINK_LIBRARIES Qt::Test Qt::Gui ZLIB::ZLIB
+)

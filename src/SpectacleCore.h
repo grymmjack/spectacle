@@ -28,6 +28,8 @@
 #include <array>
 #include <memory>
 
+class TallPngWriter;
+
 class SpectacleCore : public QObject
 {
     Q_OBJECT
@@ -148,8 +150,8 @@ private:
     void showOcrMessage(const QString &text, bool error = false);
     bool m_ocrExportInProgress = false;
     void onNewScreenshot(const QImage &image, ExportManager::Actions actions, const QUrl &url);
-    QUrl scrollCapturePartUrl(int number) const;
-    void onScrollCapturePart(const QImage &image, int number);
+    void onScrollCaptureRows(const QImage &image);
+    void finishTallScreenshot(const QString &message);
     void onScrollCaptureFinished(const QImage &image, ScrollCapture::Outcome outcome);
 
     explicit SpectacleCore(QObject *parent = nullptr);
@@ -186,8 +188,8 @@ private:
     std::unique_ptr<QVariantAnimation> m_delayAnimation;
     std::unique_ptr<QEventLoopLocker> m_eventLoopLocker;
     QPointer<ScrollCapture> m_scrollCapture;
-    QUrl m_scrollPartsUrl; ///< What the parts of a long scrolling screenshot are named after
-    int m_scrollParts = 0; ///< How many of them have been saved
+    std::unique_ptr<TallPngWriter> m_tallPng; ///< Where a long scrolling screenshot goes
+    QString m_tallScreenshotMessage; ///< For the notification
 
     // Use ViewerWindow::instance() to get the viewer window.
     ViewerWindow::UniquePointer m_viewerWindow = {nullptr, nullptr};
