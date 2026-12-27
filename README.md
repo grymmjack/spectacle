@@ -89,8 +89,8 @@ Only for Debian 13 (trixie) with Plasma 6.3. The quick way is the ready-made
 package from the [releases page](https://github.com/grymmjack/spectacle/releases):
 
 ```sh
-wget https://github.com/grymmjack/spectacle/releases/download/v6.3.6-mine6/kde-spectacle_6.3.6-0+mine6_amd64.deb
-sudo apt install -y ./kde-spectacle_6.3.6-0+mine6_amd64.deb
+wget https://github.com/grymmjack/spectacle/releases/download/v6.3.6-mine9/kde-spectacle_6.3.6-0+mine9_amd64.deb
+sudo apt install -y ./kde-spectacle_6.3.6-0+mine9_amd64.deb
 sudo apt-mark hold kde-spectacle
 ```
 
@@ -101,7 +101,7 @@ in a trixie container, so no build dependencies go on your system.
 git clone -b mine https://github.com/grymmjack/spectacle.git
 cd spectacle
 packaging/build-deb.sh
-sudo apt install -y ./packaging/out/kde-spectacle_6.3.6-0+mine6_amd64.deb
+sudo apt install -y ./packaging/out/kde-spectacle_6.3.6-0+mine9_amd64.deb
 sudo apt-mark hold kde-spectacle
 ```
 
@@ -114,7 +114,7 @@ afterwards so the new one starts.
 ### Update
 
 Pull, give the build a new version at the top of `debian/changelog` (e.g.
-`4:6.3.6-0+mine7`), build, and install it over the held package:
+`4:6.3.6-0+mine10`), build, and install it over the held package:
 
 ```sh
 git pull
