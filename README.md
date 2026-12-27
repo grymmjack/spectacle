@@ -41,11 +41,12 @@ Language reads other languages if their Tesseract data is installed (e.g.
 coloured bars, sidebars, terminals. Known limit: fonts with a dotted or slashed
 zero (e.g. Hack) at very small sizes can read 0 as 8, 6 or @.
 
-**Capture Previous Region.** Shift+Alt+6 captures the same region as last time
-right away, without the selection overlay. It is remembered across restarts. If
-there is no previous region yet, it lets you select one. Change the key in
-System Settings > Keyboard > Shortcuts > Spectacle (shown there as Alt+^), or
-run `spectacle --previous-region`.
+**Capture Previous Region.** Shift+Alt+6 opens the region overlay with the last
+region already selected. Annotate or adjust it, then press Enter (or copy, save
+or scroll as usual). It is remembered across restarts. Change the key in System
+Settings > Keyboard > Shortcuts > Spectacle (shown there as Alt+^).
+`spectacle --previous-region` does the same, and with `-b` it captures the
+region right away.
 
 **Scrolling screenshots.** Select a region over something that scrolls and press
 S, or click Scroll in the toolbar. Spectacle turns the mouse wheel over the

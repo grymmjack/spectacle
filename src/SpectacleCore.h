@@ -202,7 +202,7 @@ private:
 
     std::array<bool, CommandLineOptions::TotalOptions> m_cliOptions = {};
 
-    /// The next croppable screenshot is cropped to the previous region instead of asking for one.
+    /// The next croppable screenshot starts with the previous region selected.
     bool m_usePreviousRegion = false;
 
     QUrl m_editExistingUrl;

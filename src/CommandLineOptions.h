@@ -43,7 +43,7 @@ struct CommandLineOptions {
     };
     const QCommandLineOption previousRegion = {
         u"previous-region"_s,
-        i18n("Capture the same rectangular region as last time, without selecting it again")
+        i18n("Capture a rectangular region, starting with the last one selected. In background mode, capture it right away")
     };
     const QCommandLineOption record = {
         {u"R"_s, u"record"_s},

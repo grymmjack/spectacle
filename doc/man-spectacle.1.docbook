@@ -106,7 +106,7 @@
 <varlistentry>
 <term><option>--previous-region</option></term>
 <listitem>
-<para>Capture the same rectangular region as last time, without selecting it again.</para>
+<para>Capture a rectangular region, starting with the last one selected. In background mode, capture it right away.</para>
 </listitem>
 </varlistentry>
 

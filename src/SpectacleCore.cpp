@@ -198,10 +198,12 @@ SpectacleCore::SpectacleCore(QObject *parent)
             const auto region = Settings::previousRegion().intersected(selectionEditor->screensRect());
             if (!region.isEmpty()) {
                 selectionEditor->selection()->setRect(region);
-                selectionEditor->acceptSelection();
-                return;
+                if (m_startMode == StartMode::Background) {
+                    selectionEditor->acceptSelection();
+                    return;
+                }
+                // Otherwise show it selected, to annotate or adjust it first.
             }
-            // Nothing to repeat, so let the user select a region.
         }
         initCaptureWindows(CaptureWindow::Image);
         SpectacleWindow::setTitleForAll(SpectacleWindow::Unsaved);
