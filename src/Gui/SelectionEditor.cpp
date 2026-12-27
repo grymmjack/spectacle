@@ -439,6 +439,9 @@ bool SelectionEditor::acceptSelection(ExportManager::Actions actions)
 
     if (selectionRect.isEmpty()) {
         selectionRect = d->screensRect;
+    } else if (Settings::previousRegion() != selectionRect) {
+        Settings::setPreviousRegion(selectionRect);
+        Settings::self()->save();
     }
 
     Q_EMIT accepted(selectionRect, actions);

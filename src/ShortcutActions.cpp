@@ -28,6 +28,7 @@ ShortcutActions::ShortcutActions()
     // WindowUnderCursorScreenShot
     // CurrentMonitorScreenShot
     // RectangularRegionScreenShot
+    // PreviousRegionScreenShot
     // FullScreenScreenShot
     // OpenWithoutScreenshot
     // RecordScreen
@@ -96,6 +97,12 @@ ShortcutActions::ShortcutActions()
         action->setProperty("isConfigurationAction", true);
         mActions.addAction(action->objectName(), action);
     }
+    {
+        QAction *action = new QAction(i18nc("@action global shortcut", "Capture Previous Region"), &mActions);
+        action->setObjectName(u"PreviousRegionScreenShot"_s);
+        action->setProperty("isConfigurationAction", true);
+        mActions.addAction(action->objectName(), action);
+    }
 }
 
 KActionCollection *ShortcutActions::shortcutActions()
@@ -156,4 +163,9 @@ QAction *ShortcutActions::recordRegionAction() const
 QAction *ShortcutActions::openWithoutScreenshotAction() const
 {
     return mActions.action(9);
+}
+
+QAction *ShortcutActions::previousRegionAction() const
+{
+    return mActions.action(10);
 }

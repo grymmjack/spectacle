@@ -1,3 +1,10 @@
+kde-spectacle (4:6.3.6-0+mine7) trixie; urgency=medium
+
+  * Capture Previous Region (Shift+Alt+6, or spectacle --previous-region):
+    captures the last region again without the selection overlay.
+
+ -- Rick Christy <grymmjack@gmail.com>  Sun, 27 Dec 2026 09:00:00 -0500
+
 kde-spectacle (4:6.3.6-0+mine6) trixie; urgency=medium
 
   * Scrolling screenshots of long pages are one image again, instead of

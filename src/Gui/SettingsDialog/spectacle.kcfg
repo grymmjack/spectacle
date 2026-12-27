@@ -83,6 +83,10 @@
         <label>The last used region the user selected</label>
         <default>QRectF(0,0,0,0)</default>
     </entry>
+    <entry name="previousRegion" type="RectF">
+        <label>The last captured region, for capturing it again. Kept whatever rememberSelectionRect is.</label>
+        <default>QRectF(0,0,0,0)</default>
+    </entry>
     <entry name="captureOnClick" type="Bool">
         <label>Take screenshot on click</label>
         <default>false</default>

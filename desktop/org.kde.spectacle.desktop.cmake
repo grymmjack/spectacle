@@ -205,7 +205,7 @@ Exec=${KDE_INSTALL_FULL_BINDIR}/spectacle
 Icon=spectacle
 Type=Application
 StartupNotify=false
-Actions=FullScreenScreenShot;CurrentMonitorScreenShot;ActiveWindowScreenShot;RectangularRegionScreenShot;WindowUnderCursorScreenShot;RecordRegion;RecordScreen;RecordWindow;OpenWithoutScreenshot;
+Actions=FullScreenScreenShot;CurrentMonitorScreenShot;ActiveWindowScreenShot;RectangularRegionScreenShot;PreviousRegionScreenShot;WindowUnderCursorScreenShot;RecordRegion;RecordScreen;RecordWindow;OpenWithoutScreenshot;
 DBusActivatable=true
 X-DBUS-StartupType=Unique
 X-DBUS-ServiceName=org.kde.Spectacle
@@ -444,6 +444,11 @@ Name[zh_CN]=截取矩形区域
 Name[zh_TW]=擷取矩形區域
 Exec=${KDE_INSTALL_FULL_BINDIR}/spectacle -r
 X-KDE-Shortcuts=Meta+Shift+Print
+
+[Desktop Action PreviousRegionScreenShot]
+Name=Capture Previous Region
+Exec=${KDE_INSTALL_FULL_BINDIR}/spectacle --previous-region
+X-KDE-Shortcuts=Alt+^
 
 [Desktop Action WindowUnderCursorScreenShot]
 Name=Capture Window Under Cursor

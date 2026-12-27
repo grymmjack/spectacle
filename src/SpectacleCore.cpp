@@ -191,7 +191,18 @@ SpectacleCore::SpectacleCore(QObject *parent)
         setVideoMode(false);
         m_annotationDocument->clearAnnotations();
         m_annotationDocument->setBaseImage(image);
-        SelectionEditor::instance()->reset();
+        auto selectionEditor = SelectionEditor::instance();
+        selectionEditor->reset();
+        if (std::exchange(m_usePreviousRegion, false)) {
+            // The screens may have changed since then.
+            const auto region = Settings::previousRegion().intersected(selectionEditor->screensRect());
+            if (!region.isEmpty()) {
+                selectionEditor->selection()->setRect(region);
+                selectionEditor->acceptSelection();
+                return;
+            }
+            // Nothing to repeat, so let the user select a region.
+        }
         initCaptureWindows(CaptureWindow::Image);
         SpectacleWindow::setTitleForAll(SpectacleWindow::Unsaved);
         SpectacleWindow::setVisibilityForAll(QWindow::FullScreen);
@@ -554,6 +565,8 @@ SpectacleCore::SpectacleCore(QObject *parent)
     KGlobalAccel::self()->setGlobalShortcut(ShortcutActions::self()->currentScreenAction(), QList<QKeySequence>());
     KGlobalAccel::self()->setGlobalShortcut(ShortcutActions::self()->openWithoutScreenshotAction(), QList<QKeySequence>());
     KGlobalAccel::self()->setGlobalShortcut(ShortcutActions::self()->recordScreenAction(), Qt::META | Qt::ALT | Qt::Key_R);
+    // Shift+Alt+6 on a US keyboard. KGlobalAccel wants the shifted symbol without Shift.
+    KGlobalAccel::self()->setGlobalShortcut(ShortcutActions::self()->previousRegionAction(), Qt::ALT | Qt::Key_AsciiCircum);
     KGlobalAccel::self()->setGlobalShortcut(ShortcutActions::self()->recordWindowAction(), Qt::META | Qt::CTRL | Qt::Key_R);
     KGlobalAccel::self()->setGlobalShortcut(ShortcutActions::self()->recordRegionAction(),
                                             QList<QKeySequence>{
@@ -673,6 +686,8 @@ bool SpectacleCore::startScrollCapture()
     if (Settings::rememberSelectionRect() == Settings::Always) {
         Settings::setSelectionRect(selection.toAlignedRect());
     }
+    Settings::setPreviousRegion(selection);
+    Settings::self()->save();
 
     m_tallPng.reset();
     m_scrollCapture = new ScrollCapture(area, getQmlEngine(), this);
@@ -1035,7 +1050,7 @@ void SpectacleCore::activate(const QStringList &arguments, const QString &workin
         grabMode = GrabMode::CurrentScreen;
     } else if (m_cliOptions[Option::ActiveWindow]) {
         grabMode = GrabMode::ActiveWindow;
-    } else if (m_cliOptions[Option::Region]) {
+    } else if (m_cliOptions[Option::Region] || m_cliOptions[Option::PreviousRegion]) {
         grabMode = GrabMode::PerScreenImageNative;
     } else if (m_cliOptions[Option::WindowUnderCursor]) {
         grabMode = GrabMode::WindowUnderCursor;
@@ -1078,6 +1093,7 @@ void SpectacleCore::activate(const QStringList &arguments, const QString &workin
         m_cliOptions[Option::WindowUnderCursor] ||
         m_cliOptions[Option::TransientOnly] ||
         m_cliOptions[Option::Region] ||
+        m_cliOptions[Option::PreviousRegion] ||
         m_cliOptions[Option::Record];
     // clang-format on
 
@@ -1143,6 +1159,8 @@ void SpectacleCore::activate(const QStringList &arguments, const QString &workin
 
         break;
     }
+    // After takeNewScreenshot, which resets it. The capture itself starts later, from the event loop.
+    m_usePreviousRegion = m_cliOptions[Option::PreviousRegion];
 }
 
 void SpectacleCore::takeNewScreenshot(ImagePlatform::GrabMode grabMode, int timeout, bool includePointer, bool includeDecorations, bool includeWindowShadow)
@@ -1156,6 +1174,7 @@ void SpectacleCore::takeNewScreenshot(ImagePlatform::GrabMode grabMode, int time
 
     m_delayAnimation->stop();
 
+    m_usePreviousRegion = false;
     m_lastGrabMode = grabMode;
     m_lastIncludePointer = includePointer;
     m_lastIncludeDecorations = includeDecorations;
@@ -1626,6 +1645,9 @@ void SpectacleCore::activateAction(const QString &actionName, const QVariant &pa
         takeNewScreenshot(CaptureModeModel::WindowUnderCursor, 0);
     } else if (actionName == ShortcutActions::self()->regionAction()->objectName()) {
         takeNewScreenshot(CaptureModeModel::RectangularRegion, 0);
+    } else if (actionName == ShortcutActions::self()->previousRegionAction()->objectName()) {
+        takeNewScreenshot(CaptureModeModel::RectangularRegion, 0);
+        m_usePreviousRegion = true; // After takeNewScreenshot, as in activate()
     } else if (actionName == ShortcutActions::self()->recordRegionAction()->objectName()) {
         startRecording(VideoPlatform::Region);
     } else if (actionName == ShortcutActions::self()->recordScreenAction()->objectName()) {

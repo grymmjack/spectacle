@@ -28,6 +28,7 @@ public:
     QAction *recordWindowAction() const;
     QAction *recordRegionAction() const;
     QAction *openWithoutScreenshotAction() const;
+    QAction *previousRegionAction() const;
 
 private:
     ShortcutActions();
