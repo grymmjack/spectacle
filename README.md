@@ -19,10 +19,23 @@ upstream KDE.
 | V | Select | A | Arrow | B | Blur |
 | P | Freehand | R | Rectangle | T | Text |
 | H | Highlighter | E | Ellipse | N | Number |
-| M | None (editor only) | | | | |
+| M | None (editor only) | Z | Magnifier | | |
 
 The keys are off while you type into a text annotation; press Esc to finish
 the text. Tooltips show each tool's key.
+
+**Magnifier.** Press Z and drag over something small. A lens with an enlarged
+view of it appears next to it, connected by a line. Hold Shift for a perfect
+circle or square.
+
+- Drag the lens or the small shape to move either one. With the Select tool (V)
+  you can also resize the lens, which shows more or less at the same zoom.
+- The toolbar has the zoom (2x to 10x), circle or box, line color and width. To
+  change an existing one, select it first (V).
+- It shows the annotations too, including those you add later. If you blur
+  something, it's blurred in the lens as well.
+- Screenshot pixels stay sharp squares. Annotations are redrawn at the larger
+  size.
 
 **Copy at a size.** The toolbar shows `Copy: 25% 50% 100% 200%`:
 

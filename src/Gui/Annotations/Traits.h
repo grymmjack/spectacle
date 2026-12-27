@@ -178,6 +178,23 @@ struct Shadow {
     bool enabled = true;
 };
 
+// Shows the content of a small area enlarged inside of Geometry::path, like a magnifying glass.
+// The size of the area is that of Geometry::path divided by the zoom, so it follows when the lens
+// is resized. Only the center is stored, so the lens can be moved separately.
+struct Lens {
+    COMMON_TRAIT_DEFS(Lens)
+    static constexpr qreal minZoom = 2;
+    static constexpr qreal maxZoom = 10;
+    QPointF sourceCenter{};
+    qreal zoom = 3;
+    // An ellipse instead of a rectangle.
+    bool round = true;
+    // The shape of both the lens and the source.
+    QPainterPath shape(const QRectF &rect) const;
+    // The magnified area for a lens with this rect.
+    QRectF sourceRect(const QRectF &lensRect) const;
+};
+
 // Traits that represent a kind of change to the document, but don't do anything directly.
 namespace Meta
 {
@@ -189,7 +206,7 @@ struct Crop {
 };
 }
 
-using OptTuple = std::tuple<Geometry::Opt, Interactive::Opt, Visual::Opt, Stroke::Opt, Fill::Opt, Highlight::Opt, Arrow::Opt, Text::Opt, Shadow::Opt, Meta::Delete::Opt, Meta::Crop::Opt>;
+using OptTuple = std::tuple<Geometry::Opt, Interactive::Opt, Visual::Opt, Stroke::Opt, Fill::Opt, Highlight::Opt, Arrow::Opt, Text::Opt, Shadow::Opt, Meta::Delete::Opt, Meta::Crop::Opt, Lens::Opt>;
 
 struct Translation {
     // QTransform: m31
@@ -224,6 +241,12 @@ QPainterPath arrowHead(const QLineF &mainLine, qreal strokeWidth);
 
 // Get the path based on the Text trait.
 QPainterPath createTextPath(const OptTuple &traits);
+
+// The line from the outline of the source to the outline of the lens. Empty if they overlap.
+QPainterPath lensConnector(const Lens &lens, const QRectF &lensRect);
+
+// The magnified area of a lens, or an empty rect if there is no lens.
+QRectF lensSourceRect(const OptTuple &traits);
 
 // Get the stroke path based on the available traits.
 QPainterPath createStrokePath(const OptTuple &traits);
@@ -300,6 +323,7 @@ DEBUG_DEF(Traits::Highlight)
 DEBUG_DEF(Traits::Arrow)
 DEBUG_DEF(Traits::Text)
 DEBUG_DEF(Traits::Shadow)
+DEBUG_DEF(Traits::Lens)
 DEBUG_DEF(Traits::Meta::Delete)
 DEBUG_DEF(Traits::Meta::Crop)
 
@@ -315,6 +339,7 @@ DEBUG_DEF(Traits::Highlight::Opt)
 DEBUG_DEF(Traits::Arrow::Opt)
 DEBUG_DEF(Traits::Text::Opt)
 DEBUG_DEF(Traits::Shadow::Opt)
+DEBUG_DEF(Traits::Lens::Opt)
 DEBUG_DEF(Traits::Meta::Delete::Opt)
 DEBUG_DEF(Traits::Meta::Crop::Opt)
 

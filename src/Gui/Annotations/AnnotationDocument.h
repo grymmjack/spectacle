@@ -119,6 +119,9 @@ public:
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
 
+    // The area where new magnifiers should place their lens. The whole canvas if null.
+    void setPlacementBounds(const QRectF &rect);
+
     // For starting a new item
     void beginItem(const QPointF &point);
     void continueItem(const QPointF &point, AnnotationDocument::ContinueOptions options = ContinueOption::NoOptions);
@@ -126,6 +129,8 @@ public:
 
     // For managing an existing item
     Q_INVOKABLE void selectItem(const QRectF &rect);
+    // Like selectItem, but only for magnifiers. Returns false if there is none.
+    bool selectMagnifier(const QRectF &rect);
     Q_INVOKABLE void deselectItem();
     Q_INVOKABLE void deleteSelectedItem();
 
@@ -145,7 +150,14 @@ private:
     // Paint the annotations intersecting the region.
     // The region is expected to be in image coordinates.
     // If the span is not set, all annotations intersecting the region will be painted.
-    void paintAnnotations(QPainter *painter, const QRegion &imageRegion, std::optional<History::SubRange> range = std::nullopt) const;
+    // If `insideLens` is set, that magnifier and those after it are left out, because this is for
+    // painting what it shows.
+    void paintAnnotations(QPainter *painter, const QRegion &imageRegion, std::optional<History::SubRange> range = std::nullopt, const HistoryItem *insideLens = nullptr) const;
+
+    // Get what a magnifier shows. `item` is the item in history and `traits` are those to render.
+    // All annotations in the range are included, also those added after the magnifier. Otherwise it
+    // would still show something that was blurred later.
+    QImage lensImage(const HistoryItem *item, const Traits::OptTuple &traits, History::SubRange range) const;
 
     // Get an image that only uses a part of the history.
     QImage rangeImage(History::SubRange range) const;
@@ -156,6 +168,8 @@ private:
     // Takes a rectangle with document coordinates.
     // Defaults to Annotations because those are the most common.
     void setRepaintRegion(const QRectF &rect, RepaintTypes types = RepaintType::Annotations);
+    // Add to the repaint region without considering magnifiers.
+    void addRepaintRect(const QRectF &rect, RepaintTypes types);
     // Unconditionally repaint. Defaults to All because that is most common for this function.
     void setRepaintRegion(RepaintTypes types = RepaintType::All);
 
@@ -184,6 +198,9 @@ private:
     // instead of the original item when rendering, but the original item will remain in history
     // until the changes are committed.
     HistoryItem::shared_ptr m_tempItem;
+    // Where the current item was started.
+    QPointF m_itemStart;
+    QRectF m_placementBounds;
     History m_history;
 };
 
@@ -207,6 +224,8 @@ class SelectedItemWrapper : public QObject
     Q_PROPERTY(int number READ number WRITE setNumber NOTIFY numberChanged)
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
     Q_PROPERTY(bool shadow READ hasShadow WRITE setShadow NOTIFY shadowChanged)
+    Q_PROPERTY(int zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
+    Q_PROPERTY(bool roundLens READ hasRoundLens WRITE setRoundLens NOTIFY roundLensChanged)
     Q_PROPERTY(QPainterPath mousePath READ mousePath NOTIFY mousePathChanged)
 
 public:
@@ -261,6 +280,16 @@ public:
     bool hasShadow() const;
     void setShadow(bool shadow);
 
+    // Changes the size of the lens, not what it shows.
+    int zoom() const;
+    void setZoom(int zoom);
+
+    bool hasRoundLens() const;
+    void setRoundLens(bool round);
+
+    // For magnifiers, whether transform() without edges moves the source instead of the lens.
+    void setMovingSource(bool movingSource);
+
     QPainterPath mousePath() const;
 
 Q_SIGNALS:
@@ -273,11 +302,14 @@ Q_SIGNALS:
     void numberChanged();
     void textChanged();
     void shadowChanged();
+    void zoomChanged();
+    void roundLensChanged();
     void mousePathChanged();
 
 private:
     AnnotationTool::Options m_options;
     HistoryItem::const_weak_ptr m_selectedItem;
+    bool m_movingSource = false;
     AnnotationDocument *const m_document;
 };
 

@@ -1,3 +1,10 @@
+kde-spectacle (4:6.3.6-0+mine9) trixie; urgency=medium
+
+  * Magnifier annotation tool (Z): shows a small area enlarged in a circle or
+    box next to it, connected by a line, including its annotations.
+
+ -- Rick Christy <grymmjack@gmail.com>  Sun, 27 Dec 2026 11:15:00 -0500
+
 kde-spectacle (4:6.3.6-0+mine8) trixie; urgency=medium
 
   * Capture Previous Region shows the overlay with the last region selected,

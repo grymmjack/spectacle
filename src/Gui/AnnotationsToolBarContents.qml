@@ -229,6 +229,14 @@ ButtonGrid {
         checked: root.toolType === AnnotationTool.NumberTool
         onClicked: root.tool.type = AnnotationTool.NumberTool
     }
+    ToolButton {
+        QQC.ButtonGroup.group: toolGroup
+        text: i18n("Magnifier")
+        shortcutKey: "Z"
+        icon.name: "zoom-in"
+        checked: root.toolType === AnnotationTool.MagnifierTool
+        onClicked: root.tool.type = AnnotationTool.MagnifierTool
+    }
 
     Component.onCompleted: if (rememberToolType) {
         root.tool.type = Settings.annotationToolType

@@ -248,6 +248,30 @@
         <min>0</min>
     </entry>
 
+    <entry name="magnifierStrokeWidth" type="UInt">
+        <label>Stroke width for magnifier annotation tool</label>
+        <default>3</default>
+        <min>1</min>
+    </entry>
+    <entry name="magnifierStrokeColor" type="Color">
+        <label>Stroke color for magnifier annotation tool</label>
+        <default>255,0,0,255</default>
+    </entry>
+    <entry name="magnifierShadow" type="Bool">
+        <label>Whether magnifier annotation tool has a drop shadow</label>
+        <default>true</default>
+    </entry>
+    <entry name="magnifierZoom" type="UInt">
+        <label>How many times larger the magnifier annotation tool shows things</label>
+        <default>3</default>
+        <min>2</min>
+        <max>10</max>
+    </entry>
+    <entry name="magnifierRound" type="Bool">
+        <label>Whether the magnifier annotation tool is round instead of rectangular</label>
+        <default>true</default>
+    </entry>
+
     <entry name="freehandStrokeColor" type="Color">
         <label>Stroke color for freehand annotation tool</label>
         <default>255,0,0,255</default>

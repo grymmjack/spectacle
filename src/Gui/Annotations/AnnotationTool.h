@@ -34,6 +34,8 @@ class AnnotationTool : public QObject
     Q_PROPERTY(QColor fontColor READ fontColor WRITE setFontColor RESET resetFontColor NOTIFY fontColorChanged)
     Q_PROPERTY(int number READ number WRITE setNumber RESET resetNumber NOTIFY numberChanged)
     Q_PROPERTY(bool shadow READ hasShadow WRITE setShadow RESET resetShadow NOTIFY shadowChanged)
+    Q_PROPERTY(int zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
+    Q_PROPERTY(bool roundLens READ hasRoundLens WRITE setRoundLens NOTIFY roundLensChanged)
 
 public:
     /**
@@ -55,6 +57,7 @@ public:
         PixelateTool,
         TextTool,
         NumberTool,
+        MagnifierTool, // Last, because the type is saved as a number
         NTools,
     };
     Q_ENUM(Tool)
@@ -72,6 +75,7 @@ public:
         TextOption = 1 << 4,
         NumberOption = 1 << 5,
         ShadowOption = 1 << 6,
+        MagnifierOption = 1 << 7,
     };
     Q_DECLARE_FLAGS(Options, Option)
     Q_FLAG(Options)
@@ -125,6 +129,14 @@ public:
     void setShadow(bool shadow);
     void resetShadow();
 
+    // Only used by the magnifier
+    int zoom() const;
+    void setZoom(int zoom);
+
+    // Whether the magnifier is an ellipse instead of a rectangle
+    bool hasRoundLens() const;
+    void setRoundLens(bool round);
+
 Q_SIGNALS:
     void typeChanged();
     void optionsChanged();
@@ -136,6 +148,8 @@ Q_SIGNALS:
     void fontColorChanged(const QColor &color);
     void numberChanged(const int number);
     void shadowChanged(bool hasShadow);
+    void zoomChanged();
+    void roundLensChanged();
 
 private:
     static constexpr AnnotationTool::Options optionsForType(AnnotationTool::Tool type);

@@ -5,6 +5,8 @@
 
 #include "AnnotationViewport.h"
 #include "Geometry.h"
+#include "Gui/CaptureWindow.h"
+#include "Gui/SelectionEditor.h"
 
 #include <QCursor>
 #include <QPainter>
@@ -308,17 +310,22 @@ void AnnotationViewport::mousePressEvent(QMouseEvent *event)
     auto pressPos = G::dprRound(event->position(), window()->devicePixelRatio());
     m_lastDocumentPressPos = m_localToDocument.map(pressPos);
 
+    auto margin = 4 * std::as_const(m_documentToLocal)(0, 0); // m11/x scale
+    QRectF forgivingRect{pressPos, QSizeF{0, 0}};
+    forgivingRect.adjust(-margin, -margin, margin, margin);
+    forgivingRect = m_localToDocument.mapRect(forgivingRect);
+    m_allowDraggingSelection = false;
     if (toolType == AnnotationTool::SelectTool) {
-        auto margin = 4 * std::as_const(m_documentToLocal)(0, 0); // m11/x scale
-        QRectF forgivingRect{pressPos, QSizeF{0, 0}};
-        forgivingRect.adjust(-margin, -margin, margin, margin);
-        m_document->selectItem(m_localToDocument.mapRect(forgivingRect));
+        m_document->selectItem(forgivingRect);
+        m_allowDraggingSelection = wrapper->hasSelection();
+    } else if (toolType == AnnotationTool::MagnifierTool && m_document->selectMagnifier(forgivingRect)) {
+        // The lens usually needs to be moved after creating it, so don't require another tool.
+        m_allowDraggingSelection = true;
     } else {
         wrapper->commitChanges();
+        m_document->setPlacementBounds(placementBounds());
         m_document->beginItem(m_lastDocumentPressPos);
     }
-
-    m_allowDraggingSelection = toolType == AnnotationTool::SelectTool && wrapper->hasSelection();
 
     setHoveredMousePath({});
     setPressPosition(pressPos);
@@ -336,7 +343,7 @@ void AnnotationViewport::mouseMoveEvent(QMouseEvent *event)
     auto tool = m_document->tool();
     auto mousePos = G::dprRound(event->position(), window()->devicePixelRatio());
     auto wrapper = m_document->selectedItemWrapper();
-    if (tool->type() == AnnotationTool::SelectTool && wrapper->hasSelection() && m_allowDraggingSelection) {
+    if (wrapper->hasSelection() && m_allowDraggingSelection) {
         auto documentMousePos = m_localToDocument.map(mousePos);
         auto dx = documentMousePos.x() - m_lastDocumentPressPos.x();
         auto dy = documentMousePos.y() - m_lastDocumentPressPos.y();
@@ -365,7 +372,9 @@ void AnnotationViewport::mouseReleaseEvent(QMouseEvent *event)
         return;
     }
 
-    m_document->finishItem();
+    if (!m_allowDraggingSelection) {
+        m_document->finishItem();
+    }
 
     auto toolType = m_document->tool()->type();
     auto wrapper = m_document->selectedItemWrapper();
@@ -373,8 +382,11 @@ void AnnotationViewport::mouseReleaseEvent(QMouseEvent *event)
     if (!selectedOptions.testFlag(AnnotationTool::TextOption) //
         && !m_document->isCurrentItemValid()) {
         m_document->popCurrentItem();
-    } else if (toolType == AnnotationTool::SelectTool && wrapper->hasSelection()) {
+    } else if ((toolType == AnnotationTool::SelectTool || m_allowDraggingSelection) && wrapper->hasSelection()) {
         wrapper->commitChanges();
+        if (toolType != AnnotationTool::SelectTool) {
+            m_document->deselectItem();
+        }
     } else if (!selectedOptions.testFlag(AnnotationTool::TextOption)) {
         m_document->deselectItem();
     }
@@ -501,6 +513,18 @@ void AnnotationViewport::itemChange(ItemChange change, const ItemChangeData &val
     QQuickItem::itemChange(change, value);
 }
 
+
+QRectF AnnotationViewport::placementBounds() const
+{
+    if (!qobject_cast<CaptureWindow *>(window())) {
+        return {};
+    }
+    // The canvas is all screens here, but only the selected region will be kept.
+    const auto toCanvas = m_document->canvasRect().topLeft();
+    const auto selection = SelectionEditor::instance()->selection()->normalized().translated(toCanvas);
+    const auto screen = m_viewportRect.translated(toCanvas);
+    return selection.contains(m_lastDocumentPressPos) ? selection.intersected(screen) : screen;
+}
 
 bool AnnotationViewport::shouldIgnoreInput() const
 {

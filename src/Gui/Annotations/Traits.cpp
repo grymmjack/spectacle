@@ -236,6 +236,55 @@ QPainterPath Traits::createTextPath(const OptTuple &traits)
     return path;
 }
 
+QPainterPath Traits::Lens::shape(const QRectF &rect) const
+{
+    QPainterPath path;
+    if (round) {
+        path.addEllipse(rect);
+    } else {
+        path.addRect(rect);
+    }
+    return path;
+}
+
+QRectF Traits::Lens::sourceRect(const QRectF &lensRect) const
+{
+    QRectF rect{{0, 0}, lensRect.size() / zoom};
+    rect.moveCenter(sourceCenter);
+    return rect;
+}
+
+QRectF Traits::lensSourceRect(const OptTuple &traits)
+{
+    auto &lens = std::get<Lens::Opt>(traits);
+    const auto lensRect = geometryPathBounds(traits);
+    return lens && !lensRect.isEmpty() ? lens->sourceRect(lensRect) : QRectF{};
+}
+
+QPainterPath Traits::lensConnector(const Lens &lens, const QRectF &lensRect)
+{
+    const auto sourceRect = lens.sourceRect(lensRect);
+    if (lensRect.isEmpty() || sourceRect.isEmpty()) {
+        return {};
+    }
+    const QLineF line{sourceRect.center(), lensRect.center()};
+    // Where the line leaves the shape, as a part of the line's length.
+    auto edge = [&](const QRectF &rect) {
+        const auto x = std::abs(line.dx()) / (rect.width() / 2);
+        const auto y = std::abs(line.dy()) / (rect.height() / 2);
+        const auto distance = lens.round ? std::hypot(x, y) : std::max(x, y);
+        return distance > 0 ? 1 / distance : 1.0;
+    };
+    const auto start = edge(sourceRect);
+    const auto end = 1 - edge(lensRect);
+    if (start >= end) {
+        return {};
+    }
+    QPainterPath path{line.pointAt(start)};
+    path.lineTo(line.pointAt(end));
+    return path;
+}
+
 QPainterPath Traits::createStrokePath(const OptTuple &traits)
 {
     auto &geometry = std::get<Geometry::Opt>(traits);
@@ -244,6 +293,19 @@ QPainterPath Traits::createStrokePath(const OptTuple &traits)
         return {};
     }
     QPainterPathStroker stroker(stroke->pen);
+    if (auto &lens = std::get<Lens::Opt>(traits)) {
+        const auto lensRect = geometry->path.boundingRect();
+        if (lensRect.isEmpty()) {
+            return {};
+        }
+        auto source = stroker.createStroke(lens->shape(lens->sourceRect(lensRect)));
+        const auto connector = lensConnector(lens.value(), lensRect);
+        if (!connector.isEmpty()) {
+            source |= stroker.createStroke(connector);
+        }
+        // The lens is in front of the source if they overlap.
+        return (source - geometry->path) | stroker.createStroke(geometry->path);
+    }
     auto minPath = Traits::minPath(geometry->path); // Will always have at least 2 points.
     if (auto &arrow = std::get<Arrow::Opt>(traits)) {
         const int size = minPath.elementCount();
@@ -267,6 +329,9 @@ QPainterPath Traits::createInteractivePath(const OptTuple &traits)
     mousePath.setFillRule(Qt::WindingFill);
     if (stroke && !stroke->path.isEmpty()) {
         mousePath |= stroke->path;
+    }
+    if (auto &lens = std::get<Lens::Opt>(traits); lens && !mousePath.isEmpty()) {
+        mousePath |= lens->shape(lensSourceRect(traits));
     }
 
     return mousePath.simplified();
@@ -386,6 +451,12 @@ void Traits::transformTraits(const QTransform &transform, OptTuple &traits)
         return;
     }
     auto &geometry = std::get<Geometry::Opt>(traits);
+    if (geometry && std::get<Lens::Opt>(traits)) {
+        // Only the lens moves. The source stays, so the rest has to be recreated.
+        geometry->path = transform.map(geometry->path);
+        reInitTraits(traits);
+        return;
+    }
     auto &text = std::get<Text::Opt>(traits);
     bool onlyTranslating = transform.type() == QTransform::TxTranslate || text;
     if (geometry && onlyTranslating) {
@@ -475,6 +546,11 @@ bool Traits::isValidTrait<Traits::Shadow>(const Traits::Shadow &)
     return true;
 }
 template<>
+bool Traits::isValidTrait<Traits::Lens>(const Traits::Lens &trait)
+{
+    return trait.zoom >= 1;
+}
+template<>
 bool Traits::isValidTrait<Traits::Meta::Delete>(const Traits::Meta::Delete &)
 {
     return true;
@@ -520,6 +596,9 @@ bool Traits::isValidTraitOpt(const Traits::OptTuple &traits, bool isNullValid)
     if constexpr (std::same_as<T, Text>) {
         return validGeometry && Traits::isValidTrait(trait);
     }
+    if constexpr (std::same_as<T, Lens>) {
+        return validGeometry && Traits::isValidTrait(trait);
+    }
     if constexpr (std::same_as<T, Meta::Crop>) {
         return validGeometry && Traits::isValidTrait(trait);
     }
@@ -554,7 +633,7 @@ bool isValidHelper(const Traits::OptTuple &traits)
 
 bool Traits::isValid(const OptTuple &traits)
 {
-    return isValidHelper<Geometry, Interactive, Visual, Stroke, Fill, Highlight, Arrow, Text, Shadow, Meta::Delete, Meta::Crop>(traits);
+    return isValidHelper<Geometry, Interactive, Visual, Stroke, Fill, Highlight, Arrow, Text, Shadow, Meta::Delete, Meta::Crop, Lens>(traits);
 }
 
 bool Traits::isVisible(const OptTuple &traits)
@@ -725,6 +804,20 @@ QDebug operator<<(QDebug debug, const Traits::Shadow &trait)
     return debug;
 }
 
+QDebug operator<<(QDebug debug, const Traits::Lens &trait)
+{
+    using namespace Traits;
+    QDebugStateSaver stateSaver(debug);
+    debug.nospace();
+    debug << "Lens" << '(';
+    debug << (const void *)&trait;
+    debug << ",\n    sourceCenter=" << trait.sourceCenter;
+    debug << ",\n    zoom=" << trait.zoom;
+    debug << ",\n    round=" << trait.round;
+    debug << ')';
+    return debug;
+}
+
 QDebug operator<<(QDebug debug, const Traits::Meta::Delete &trait)
 {
     using namespace Traits;
@@ -800,6 +893,7 @@ OPTIONAL_DEBUG_DEF(Highlight)
 OPTIONAL_DEBUG_DEF(Arrow)
 OPTIONAL_DEBUG_DEF(Text)
 OPTIONAL_DEBUG_DEF(Shadow)
+OPTIONAL_DEBUG_DEF(Lens)
 OPTIONAL_DEBUG_DEF(Meta::Delete)
 OPTIONAL_DEBUG_DEF(Meta::Crop)
 
@@ -823,6 +917,7 @@ QDebug operator<<(QDebug debug, const Traits::OptTuple &optTuple)
     debug << ",\n  " << std::get<Traits::Shadow::Opt>(optTuple);
     debug << ",\n  " << std::get<Traits::Meta::Delete::Opt>(optTuple);
     debug << ",\n  " << std::get<Traits::Meta::Crop::Opt>(optTuple);
+    debug << ",\n  " << std::get<Traits::Lens::Opt>(optTuple);
     debug << ')';
     return debug;
 }

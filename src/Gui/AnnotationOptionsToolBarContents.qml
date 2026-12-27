@@ -364,6 +364,96 @@ Row {
         height: QmlUtils.iconTextButtonHeight
     }
 
+    Loader { // magnifier
+        id: magnifierLoader
+        anchors.verticalCenter: parent.verticalCenter
+        visible: active
+        active: root.options & AnnotationTool.MagnifierOption
+        sourceComponent: Row {
+            id: magnifierRow
+            readonly property bool roundLens: root.useSelectionOptions ? root.selectedItem.roundLens : root.tool.roundLens
+            function setRoundLens(round) {
+                if (root.useSelectionOptions) {
+                    root.selectedItem.roundLens = round
+                    commitChangesTimer.restart()
+                } else {
+                    root.tool.roundLens = round
+                }
+            }
+            spacing: root.spacing
+
+            QQC.ButtonGroup {
+                id: lensShapeGroup
+            }
+
+            QQC.Label {
+                leftPadding: root.mirrored ? 0 : parent.spacing
+                rightPadding: root.mirrored ? parent.spacing : 0
+                width: contextWindow.dprRound(implicitWidth)
+                anchors.verticalCenter: parent.verticalCenter
+                text: i18nc("@label:spinbox", "Zoom:")
+            }
+
+            QQC.SpinBox {
+                id: spinBox
+                readonly property int zoom: root.useSelectionOptions ? root.selectedItem.zoom : root.tool.zoom
+                anchors.verticalCenter: parent.verticalCenter
+                function setZoom() {
+                    if (root.useSelectionOptions && root.selectedItem.zoom !== spinBox.value) {
+                        root.selectedItem.zoom = spinBox.value
+                        commitChangesTimer.restart()
+                    } else {
+                        root.tool.zoom = spinBox.value
+                    }
+                }
+                from: 2
+                to: 10
+                stepSize: 1
+                value: zoom
+                textFromValue: (value, locale) => i18nc("magnification, such as 3x", "%1x", value)
+                valueFromText: (text, locale) => Number.fromLocaleString(locale, text.replace(/\D/g,''))
+                QQC.ToolTip.text: i18nc("@info:tooltip", "How much larger the magnifier shows things")
+                QQC.ToolTip.visible: hovered
+                QQC.ToolTip.delay: Kirigami.Units.toolTipDelay
+                // not using onValueModified because of https://bugreports.qt.io/browse/QTBUG-91281
+                onValueChanged: Qt.callLater(setZoom)
+                Binding {
+                    target: spinBox.contentItem
+                    property: "horizontalAlignment"
+                    value: Text.AlignRight
+                    restoreMode: Binding.RestoreNone
+                }
+            }
+
+            ToolButton {
+                anchors.verticalCenter: parent.verticalCenter
+                display: QQC.ToolButton.IconOnly
+                text: i18nc("@action:button magnifier shape", "Circle")
+                icon.name: "draw-ellipse"
+                QQC.ButtonGroup.group: lensShapeGroup
+                checkable: true
+                checked: magnifierRow.roundLens
+                onClicked: magnifierRow.setRoundLens(true)
+            }
+            ToolButton {
+                anchors.verticalCenter: parent.verticalCenter
+                display: QQC.ToolButton.IconOnly
+                text: i18nc("@action:button magnifier shape", "Box")
+                icon.name: "draw-rectangle"
+                QQC.ButtonGroup.group: lensShapeGroup
+                checkable: true
+                checked: !magnifierRow.roundLens
+                onClicked: magnifierRow.setRoundLens(false)
+            }
+        }
+    }
+
+    QQC.ToolSeparator {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: magnifierLoader.visible && shadowCheckBox.visible
+        height: QmlUtils.iconTextButtonHeight
+    }
+
     QQC.CheckBox {
         id: shadowCheckBox
         anchors.verticalCenter: parent.verticalCenter

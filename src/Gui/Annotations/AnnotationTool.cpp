@@ -161,6 +161,8 @@ constexpr AnnotationTool::Options AnnotationTool::optionsForType(AnnotationTool:
         return {FontOption, TextOption, ShadowOption};
     case NumberTool:
         return {FillOption, ShadowOption, FontOption, NumberOption};
+    case MagnifierTool:
+        return {StrokeOption, ShadowOption, MagnifierOption};
     default:
         return NoOptions;
     }
@@ -180,6 +182,7 @@ constexpr int AnnotationTool::defaultStrokeWidthForType(AnnotationTool::Tool typ
         DEFAULT_STROKE_WIDTH(Arrow)
         DEFAULT_STROKE_WIDTH(Rectangle)
         DEFAULT_STROKE_WIDTH(Ellipse)
+        DEFAULT_STROKE_WIDTH(Magnifier)
     default:
         return 0;
     }
@@ -200,6 +203,8 @@ int AnnotationTool::strokeWidthForType(AnnotationTool::Tool type) const
         return Settings::rectangleStrokeWidth();
     case EllipseTool:
         return Settings::ellipseStrokeWidth();
+    case MagnifierTool:
+        return Settings::magnifierStrokeWidth();
     default:
         return 0;
     }
@@ -224,6 +229,7 @@ void AnnotationTool::setStrokeWidthForType(int width, AnnotationTool::Tool type)
         SET_STROKE_WIDTH(Arrow)
         SET_STROKE_WIDTH(Rectangle)
         SET_STROKE_WIDTH(Ellipse)
+        SET_STROKE_WIDTH(Magnifier)
     default:
         break;
     }
@@ -248,6 +254,7 @@ constexpr QColor AnnotationTool::defaultStrokeColorForType(AnnotationTool::Tool 
         DEFAULT_STROKE_COLOR(Arrow)
         DEFAULT_STROKE_COLOR(Rectangle)
         DEFAULT_STROKE_COLOR(Ellipse)
+        DEFAULT_STROKE_COLOR(Magnifier)
     default:
         return Qt::transparent;
     }
@@ -268,6 +275,8 @@ QColor AnnotationTool::strokeColorForType(AnnotationTool::Tool type) const
         return Settings::rectangleStrokeColor();
     case EllipseTool:
         return Settings::ellipseStrokeColor();
+    case MagnifierTool:
+        return Settings::magnifierStrokeColor();
     default:
         return Qt::transparent;
     }
@@ -292,6 +301,7 @@ void AnnotationTool::setStrokeColorForType(const QColor &color, AnnotationTool::
         SET_STROKE_COLOR(Arrow)
         SET_STROKE_COLOR(Rectangle)
         SET_STROKE_COLOR(Ellipse)
+        SET_STROKE_COLOR(Magnifier)
     default:
         break;
     }
@@ -547,6 +557,8 @@ bool AnnotationTool::typeHasShadow(AnnotationTool::Tool type) const
         return Settings::textShadow();
     case NumberTool:
         return Settings::numberShadow();
+    case MagnifierTool:
+        return Settings::magnifierShadow();
     default:
         return false;
     }
@@ -567,6 +579,7 @@ void AnnotationTool::setTypeHasShadow(AnnotationTool::Tool type, bool shadow)
         SET_SHADOW(Ellipse)
         SET_SHADOW(Text)
         SET_SHADOW(Number)
+        SET_SHADOW(Magnifier)
     default:
         break;
     }
@@ -585,6 +598,36 @@ void AnnotationTool::setShadow(bool shadow)
 void AnnotationTool::resetShadow()
 {
     setShadow(true);
+}
+
+int AnnotationTool::zoom() const
+{
+    return Settings::magnifierZoom();
+}
+
+void AnnotationTool::setZoom(int zoom)
+{
+    if (!m_options.testFlag(Option::MagnifierOption) || this->zoom() == zoom) {
+        return;
+    }
+
+    Settings::setMagnifierZoom(zoom);
+    Q_EMIT zoomChanged();
+}
+
+bool AnnotationTool::hasRoundLens() const
+{
+    return Settings::magnifierRound();
+}
+
+void AnnotationTool::setRoundLens(bool round)
+{
+    if (!m_options.testFlag(Option::MagnifierOption) || hasRoundLens() == round) {
+        return;
+    }
+
+    Settings::setMagnifierRound(round);
+    Q_EMIT roundLensChanged();
 }
 
 #include <moc_AnnotationTool.cpp>

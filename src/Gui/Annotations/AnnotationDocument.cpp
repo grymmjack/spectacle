@@ -16,6 +16,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QtMath>
 #include <memory>
 #include <source_location>
 
@@ -221,7 +222,7 @@ void AnnotationDocument::paintImageView(QPainter *painter, const QImage &image, 
     }
 }
 
-void AnnotationDocument::paintAnnotations(QPainter *painter, const QRegion &region, std::optional<History::SubRange> range) const
+void AnnotationDocument::paintAnnotations(QPainter *painter, const QRegion &region, std::optional<History::SubRange> range, const HistoryItem *insideLens) const
 {
     if (!painter || region.isEmpty()) {
         return;
@@ -264,14 +265,20 @@ void AnnotationDocument::paintAnnotations(QPainter *painter, const QRegion &regi
             painter->setClipRegion(oldRegion);
         }
     }
+    bool skipLenses = false;
     for (auto it = begin; it != end; ++it) {
         const auto item = *it;
+        skipLenses |= insideLens && item.get() == insideLens;
         if (!m_history.itemVisible(item)) {
             continue;
         }
         // Render the temporary item instead if this item is selected.
         const auto &renderedItem = item == m_selectedItemWrapper->selectedItem() ? m_tempItem : item;
         if (!renderedItem) {
+            continue;
+        }
+        auto &lens = std::get<Traits::Lens::Opt>(renderedItem->traits());
+        if (lens && skipLenses) {
             continue;
         }
         auto &visual = std::get<Traits::Visual::Opt>(renderedItem->traits());
@@ -330,6 +337,18 @@ void AnnotationDocument::paintAnnotations(QPainter *painter, const QRegion &regi
             }
         }
 
+        if (lens && Traits::isValidTrait(geometry.value())) {
+            // A brush instead of drawImage, for smooth edges on any shape.
+            const auto lensRect = geometry->path.boundingRect();
+            QBrush brush(lensImage(item.get(), renderedItem->traits(), {begin, end}));
+            auto transform = QTransform::fromTranslate(lensRect.x(), lensRect.y());
+            transform.scale(1 / imageDpr(), 1 / imageDpr());
+            brush.setTransform(transform);
+            painter->setRenderHint(QPainter::SmoothPixmapTransform, false);
+            painter->setBrush(brush);
+            painter->drawPath(geometry->path);
+        }
+
         if (auto &stroke = std::get<Traits::Stroke::Opt>(renderedItem->traits())) {
             painter->setBrush(stroke->pen.brush());
             painter->drawPath(stroke->path);
@@ -342,6 +361,28 @@ void AnnotationDocument::paintAnnotations(QPainter *painter, const QRegion &regi
             painter->drawText(geometry->path.boundingRect(), text->textFlags(), text->text());
         }
     }
+}
+
+QImage AnnotationDocument::lensImage(const HistoryItem *item, const Traits::OptTuple &traits, History::SubRange range) const
+{
+    const auto lensRect = Traits::geometryPathBounds(traits);
+    const auto sourceRect = Traits::lensSourceRect(traits);
+    const auto zoom = std::get<Traits::Lens::Opt>(traits)->zoom;
+    const auto size = lensRect.size() * imageDpr();
+    // The device pixel ratio is part of the scale instead, because brushes don't consider it.
+    auto image = defaultImage({qCeil(size.width()), qCeil(size.height())}, 1);
+    QPainter p(&image);
+    p.scale(imageDpr() * zoom, imageDpr() * zoom);
+    p.translate(-sourceRect.topLeft());
+    // Without smoothing, so you can see the pixels. The annotations are painted at the larger size,
+    // so they are sharp.
+    const auto pixels = G::rectScaled(sourceRect, imageDpr()).toAlignedRect().intersected(m_baseImage.rect());
+    if (!pixels.isEmpty()) {
+        p.drawImage(G::rectScaled(pixels, 1 / imageDpr()), m_baseImage, pixels);
+    }
+    paintAnnotations(&p, sourceRect.toAlignedRect(), range, item);
+    p.end();
+    return image;
 }
 
 QImage AnnotationDocument::annotationsImage()
@@ -519,11 +560,43 @@ bool isAnyOfToolType(AnnotationTool::Tool type, auto... args)
     return ((type == args) || ...);
 }
 
+void AnnotationDocument::setPlacementBounds(const QRectF &rect)
+{
+    m_placementBounds = rect;
+}
+
+// Where to put the lens for a source: next to it, on the first side with enough space.
+static QRectF placedLensRect(const QRectF &source, const QSizeF &size, qreal gap, const QRectF &bounds)
+{
+    const auto dx = (source.width() + size.width()) / 2 + gap;
+    const auto dy = (source.height() + size.height()) / 2 + gap;
+    const QPointF offsets[] = {{dx, 0}, {-dx, 0}, {0, dy}, {0, -dy}};
+    QRectF best;
+    qreal bestOverlap = 0;
+    for (const auto &offset : offsets) {
+        QRectF rect{{0, 0}, size};
+        rect.moveCenter(source.center() + offset);
+        rect.moveLeft(std::max(bounds.left(), std::min(rect.left(), bounds.right() - size.width())));
+        rect.moveTop(std::max(bounds.top(), std::min(rect.top(), bounds.bottom() - size.height())));
+        const auto overlapRect = rect.intersected(source);
+        const auto overlap = overlapRect.width() * overlapRect.height();
+        if (best.isNull() || overlap < bestOverlap) {
+            best = rect;
+            bestOverlap = overlap;
+        }
+        if (overlap <= 0) {
+            break;
+        }
+    }
+    return best;
+}
+
 void AnnotationDocument::beginItem(const QPointF &point)
 {
     if (!m_tool->isCreationTool()) {
         return;
     }
+    m_itemStart = point;
 
     // if the last item was not valid, discard it (for instance a rectangle with 0 size)
     if (!isCurrentItemValid()) {
@@ -581,6 +654,8 @@ void AnnotationDocument::beginItem(const QPointF &point)
         m_tool->setNumber(m_tool->number() + 1);
     } else if (toolType == TextTool) {
         std::get<Traits::Text::Opt>(temp.traits()).emplace(QString{}, m_tool->fontColor(), m_tool->font());
+    } else if (toolType == MagnifierTool) {
+        std::get<Traits::Lens::Opt>(temp.traits()).emplace(point, m_tool->zoom(), m_tool->hasRoundLens());
     }
 
     Traits::initOptTuple(temp.traits());
@@ -673,6 +748,27 @@ void AnnotationDocument::continueItem(const QPointF &point, ContinueOptions opti
         // the top left is now the real start point
         path.moveTo(rect.topLeft());
     } break;
+    case AnnotationTool::MagnifierTool: {
+        // The user selects the source. The lens is placed automatically and can be moved later.
+        auto delta = point - m_itemStart;
+        if (options & ContinueOption::SnapAngle) {
+            const auto max = std::max(std::abs(delta.x()), std::abs(delta.y()));
+            delta = {std::copysign(max, delta.x()), std::copysign(max, delta.y())};
+        }
+        const auto source = QRectF(options & ContinueOption::CenterResize ? m_itemStart - delta : m_itemStart, m_itemStart + delta).normalized();
+        auto &lens = std::get<Traits::Lens::Opt>(item->traits());
+        if (source.width() < 2 || source.height() < 2) {
+            path = QPainterPath{m_itemStart};
+            break;
+        }
+        const auto bounds = m_placementBounds.isEmpty() ? m_canvasRect : m_placementBounds;
+        // Use less zoom if the lens would be larger than the picture.
+        const auto fittingZoom = std::floor(std::min(bounds.width() / source.width(), bounds.height() / source.height()));
+        lens->zoom = std::clamp<qreal>(fittingZoom, Traits::Lens::minZoom, m_tool->zoom());
+        lens->sourceCenter = source.center();
+        const auto gap = std::max(24.0, m_tool->strokeWidth() * 4.0);
+        path = lens->shape(placedLensRect(source, source.size() * lens->zoom, gap, bounds));
+    } break;
     case AnnotationTool::TextTool: {
         const auto count = path.elementCount();
         auto rect = path.boundingRect();
@@ -728,7 +824,21 @@ void AnnotationDocument::finishItem()
 
 void AnnotationDocument::selectItem(const QRectF &rect)
 {
-    m_selectedItemWrapper->setSelectedItem(itemAt(rect));
+    const auto item = itemAt(rect);
+    m_selectedItemWrapper->setSelectedItem(item);
+    m_selectedItemWrapper->setMovingSource(item && std::get<Traits::Lens::Opt>(item->traits()) //
+                                           && !Traits::geometryPath(item->traits()).contains(rect.center())
+                                           && Traits::lensSourceRect(item->traits()).intersects(rect));
+}
+
+bool AnnotationDocument::selectMagnifier(const QRectF &rect)
+{
+    const auto item = itemAt(rect);
+    if (!item || !std::get<Traits::Lens::Opt>(item->traits())) {
+        return false;
+    }
+    selectItem(rect);
+    return true;
 }
 
 void AnnotationDocument::deselectItem()
@@ -763,6 +873,31 @@ void AnnotationDocument::addItem(const HistoryItem::shared_ptr &item)
 }
 
 void AnnotationDocument::setRepaintRegion(const QRectF &rect, RepaintTypes types)
+{
+    if (rect.isNull()) {
+        return;
+    }
+    addRepaintRect(rect, types);
+    // Magnifiers that show this area need to be repainted as well, and those that show them.
+    QList<QRectF> changed{rect.normalized().adjusted(-1, -1, 1, 1)};
+    QList<const HistoryItem *> found;
+    for (qsizetype i = 0; i < changed.size(); ++i) {
+        for (const auto &item : m_history.undoList()) {
+            const auto &renderedItem = item == m_selectedItemWrapper->selectedItem() ? m_tempItem : item;
+            if (!renderedItem || !std::get<Traits::Lens::Opt>(renderedItem->traits()) //
+                || found.contains(item.get()) || !m_history.itemVisible(item) //
+                || !Traits::lensSourceRect(renderedItem->traits()).intersects(changed[i])) {
+                continue;
+            }
+            found.append(item.get());
+            const auto lensRect = Traits::geometryPathBounds(renderedItem->traits());
+            addRepaintRect(lensRect, types);
+            changed.append(lensRect);
+        }
+    }
+}
+
+void AnnotationDocument::addRepaintRect(const QRectF &rect, RepaintTypes types)
 {
     if (rect.isNull() || !m_canvasRect.intersects(rect)) {
         // No point in trying to transform or add to the region if not in the canvas rect.
@@ -850,6 +985,8 @@ void SelectedItemWrapper::setSelectedItem(const HistoryItem::const_shared_ptr &h
 
         m_options.setFlag(AnnotationTool::ShadowOption, //
                           std::get<Traits::Shadow::Opt>(temp->traits()).has_value());
+        m_options.setFlag(AnnotationTool::MagnifierOption, //
+                          std::get<Traits::Lens::Opt>(temp->traits()).has_value());
     } else {
         reset();
     }
@@ -867,7 +1004,11 @@ void SelectedItemWrapper::transform(qreal dx, qreal dy, Qt::Edges edges)
     m_document->setRepaintRegion(temp->renderRect());
     auto &oldPath = std::get<Traits::Geometry::Opt>(selectedItem->traits())->path;
     auto &path = std::get<Traits::Geometry::Opt>(temp->traits())->path;
-    if (edges.toInt() == 0 //
+    auto &oldLens = std::get<Traits::Lens::Opt>(selectedItem->traits());
+    if (oldLens && m_movingSource && edges.toInt() == 0) {
+        std::get<Traits::Lens::Opt>(temp->traits())->sourceCenter = oldLens->sourceCenter + QPointF{dx, dy};
+        Traits::reInitTraits(temp->traits());
+    } else if (edges.toInt() == 0 //
         || edges.testFlags({Qt::TopEdge, Qt::LeftEdge, Qt::RightEdge, Qt::BottomEdge})) {
         const auto pathDelta = path.boundingRect().topLeft() - oldPath.boundingRect().topLeft();
         QTransform transform;
@@ -1204,11 +1345,72 @@ void SelectedItemWrapper::setShadow(bool enabled)
     Q_EMIT shadowChanged();
 }
 
+int SelectedItemWrapper::zoom() const
+{
+    auto &temp = m_document->m_tempItem;
+    if (!m_options.testFlag(AnnotationTool::MagnifierOption) || !temp) {
+        return 0;
+    }
+    return qRound(std::get<Traits::Lens::Opt>(temp->traits())->zoom);
+}
+
+void SelectedItemWrapper::setZoom(int zoom)
+{
+    auto &temp = m_document->m_tempItem;
+    if (!m_options.testFlag(AnnotationTool::MagnifierOption) || !temp || zoom < 1 || this->zoom() == zoom) {
+        return;
+    }
+    m_document->setRepaintRegion(temp->renderRect());
+    auto &lens = std::get<Traits::Lens::Opt>(temp->traits());
+    auto &path = std::get<Traits::Geometry::Opt>(temp->traits())->path;
+    const auto oldRect = path.boundingRect();
+    QRectF rect{{0, 0}, oldRect.size() * zoom / lens->zoom};
+    rect.moveCenter(oldRect.center());
+    lens->zoom = zoom;
+    path = lens->shape(rect);
+    Traits::reInitTraits(temp->traits());
+    m_document->setRepaintRegion(temp->renderRect());
+    Q_EMIT zoomChanged();
+    Q_EMIT mousePathChanged();
+}
+
+bool SelectedItemWrapper::hasRoundLens() const
+{
+    auto &temp = m_document->m_tempItem;
+    return m_options.testFlag(AnnotationTool::MagnifierOption) && temp && std::get<Traits::Lens::Opt>(temp->traits())->round;
+}
+
+void SelectedItemWrapper::setRoundLens(bool round)
+{
+    auto &temp = m_document->m_tempItem;
+    if (!m_options.testFlag(AnnotationTool::MagnifierOption) || !temp || hasRoundLens() == round) {
+        return;
+    }
+    m_document->setRepaintRegion(temp->renderRect());
+    auto &lens = std::get<Traits::Lens::Opt>(temp->traits());
+    auto &path = std::get<Traits::Geometry::Opt>(temp->traits())->path;
+    lens->round = round;
+    path = lens->shape(path.boundingRect());
+    Traits::reInitTraits(temp->traits());
+    m_document->setRepaintRegion(temp->renderRect());
+    Q_EMIT roundLensChanged();
+    Q_EMIT mousePathChanged();
+}
+
+void SelectedItemWrapper::setMovingSource(bool movingSource)
+{
+    m_movingSource = movingSource;
+}
+
 QPainterPath SelectedItemWrapper::mousePath() const
 {
     auto &temp = m_document->m_tempItem;
     if (!hasSelection()) {
         return {};
+    }
+    if (std::get<Traits::Lens::Opt>(temp->traits())) {
+        // The handles are for the lens. The source follows its size.
+        return Traits::geometryPath(temp->traits());
     }
     return Traits::interactivePath(temp->traits());
 }
