@@ -16,7 +16,7 @@ Row {
     readonly property AnnotationTool tool: document.tool
     readonly property SelectedItemWrapper selectedItem: document.selectedItem
 
-    readonly property bool useSelectionOptions: tool.type === AnnotationTool.SelectTool || (tool.type === AnnotationTool.TextTool && selectedItem.options & AnnotationTool.TextOption)
+    readonly property bool useSelectionOptions: tool.type === AnnotationTool.SelectTool || ((tool.options & AnnotationTool.TextOption) && selectedItem.options & AnnotationTool.TextOption)
     readonly property int options: useSelectionOptions ? selectedItem.options : tool.options
     property int displayMode: QQC.AbstractButton.TextBesideIcon
     property int focusPolicy: Qt.StrongFocus
@@ -48,6 +48,22 @@ Row {
         QQC.ToolTip.delay: Kirigami.Units.toolTipDelay
     }
 
+    ToolButton {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.options !== AnnotationTool.NoOptions
+        display: QQC.ToolButton.TextOnly
+        text: i18nc("@action:button menu with presets for the annotation tool", "Presets")
+        down: pressed || PresetsMenu.visible
+        Accessible.role: Accessible.ButtonMenu
+        onPressed: PresetsMenu.popupPresets(this)
+    }
+
+    QQC.ToolSeparator {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.options !== AnnotationTool.NoOptions
+        height: QmlUtils.iconTextButtonHeight
+    }
+
     Loader { // stroke
         id: strokeLoader
         anchors.verticalCenter: parent.verticalCenter
@@ -62,6 +78,10 @@ Row {
                 checked: colorRect.color.a > 0
                 onToggled: if (root.useSelectionOptions) {
                     root.selectedItem.strokeColor.a = checked
+                    commitChangesTimer.restart()
+                    if ((root.tool.options & AnnotationTool.TextOption)) {
+                        root.tool.strokeColor = root.selectedItem.strokeColor
+                    }
                 } else {
                     root.tool.strokeColor.a = checked
                 }
@@ -73,6 +93,9 @@ Row {
                     if (root.useSelectionOptions && root.selectedItem.strokeWidth !== spinBox.value) {
                         root.selectedItem.strokeWidth = spinBox.value
                         commitChangesTimer.restart()
+                        if (root.tool.options & AnnotationTool.TextOption) {
+                            root.tool.strokeWidth = spinBox.value
+                        }
                     } else {
                         root.tool.strokeWidth = spinBox.value
                     }
@@ -142,6 +165,49 @@ Row {
                     contextWindow.showColorDialog(AnnotationTool.StrokeOption)
                 }
             }
+
+            QQC.ButtonGroup {
+                id: lineStyleGroup
+            }
+
+            Repeater {
+                model: root.options & AnnotationTool.LineStyleOption ? [
+                    {style: Qt.SolidLine, name: i18nc("@info:tooltip line style", "Solid Line"), dashes: 1},
+                    {style: Qt.DashLine, name: i18nc("@info:tooltip line style", "Dashed Line"), dashes: 3},
+                    {style: Qt.DotLine, name: i18nc("@info:tooltip line style", "Dotted Line"), dashes: 5}
+                ] : []
+                ToolButton {
+                    id: lineStyleButton
+                    required property var modelData
+                    anchors.verticalCenter: parent.verticalCenter
+                    display: QQC.ToolButton.IconOnly
+                    text: modelData.name
+                    QQC.ButtonGroup.group: lineStyleGroup
+                    checkable: true
+                    checked: (root.useSelectionOptions ? root.selectedItem.lineStyle : root.tool.lineStyle) === modelData.style
+                    onClicked: {
+                        if (root.useSelectionOptions) {
+                            root.selectedItem.lineStyle = modelData.style
+                            commitChangesTimer.restart()
+                        }
+                        // Only has an effect if the tool has this option
+                        root.tool.lineStyle = modelData.style
+                    }
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 2
+                        Repeater {
+                            model: lineStyleButton.modelData.dashes
+                            Rectangle {
+                                readonly property int count: lineStyleButton.modelData.dashes
+                                width: count === 1 ? 18 : count === 3 ? 5 : 2
+                                height: 2
+                                color: lineStyleButton.palette.windowText
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -165,6 +231,10 @@ Row {
                 checked: colorRect.color.a > 0
                 onToggled: if (root.useSelectionOptions) {
                     root.selectedItem.fillColor.a = checked
+                    commitChangesTimer.restart()
+                    if ((root.tool.options & AnnotationTool.TextOption)) {
+                        root.tool.fillColor = root.selectedItem.fillColor
+                    }
                 } else {
                     root.tool.fillColor.a = checked
                 }
@@ -271,7 +341,9 @@ Row {
                     rightPadding: leftPadding
                     font.family: currentFont.family
                     font.styleName: currentFont.styleName
-                    text: font.styleName !== "" ?
+                    text: root.tool.hasPixelSize(currentFont) ?
+                        i18nc("%1 font family, %2 font pixel size", "%1 %2px", font.family, currentFont.pixelSize) :
+                        font.styleName !== "" ?
                         i18ncp("%2 font family, %3 font style name, %1 font point size", "%2 %3 %1pt", "%2 %3 %1pts", currentFont.pointSize, font.family, font.styleName) :
                         i18ncp("%2 font family %1 font point size", "%2 %1pt", "%2 %1pts", currentFont.pointSize, font.family)
                     elide: Text.ElideNone
@@ -361,6 +433,121 @@ Row {
     QQC.ToolSeparator {
         anchors.verticalCenter: parent.verticalCenter
         visible: numberLoader.visible && (root.options & ~AnnotationTool.NumberOption) > AnnotationTool.NumberOption
+        height: QmlUtils.iconTextButtonHeight
+    }
+
+    Loader { // highlighter
+        anchors.verticalCenter: parent.verticalCenter
+        visible: active
+        active: root.options & AnnotationTool.HighlightOption
+        sourceComponent: Row {
+            id: highlighterRow
+            readonly property bool darkBackground: root.useSelectionOptions ? root.selectedItem.darkBackground : root.tool.darkBackground
+            function setDarkBackground(dark) {
+                if (root.useSelectionOptions) {
+                    root.selectedItem.darkBackground = dark
+                    commitChangesTimer.restart()
+                } else {
+                    root.tool.darkBackground = dark
+                }
+            }
+            spacing: root.spacing
+
+            QQC.ButtonGroup {
+                id: backgroundGroup
+            }
+
+            ToolButton {
+                anchors.verticalCenter: parent.verticalCenter
+                display: QQC.ToolButton.TextOnly
+                text: i18nc("@action:button highlighter for light backgrounds", "Light BG")
+                QQC.ToolTip.text: i18nc("@info:tooltip", "Highlight dark text on a light background")
+                QQC.ToolTip.visible: hovered
+                QQC.ButtonGroup.group: backgroundGroup
+                checkable: true
+                checked: !highlighterRow.darkBackground
+                onClicked: highlighterRow.setDarkBackground(false)
+            }
+            ToolButton {
+                anchors.verticalCenter: parent.verticalCenter
+                display: QQC.ToolButton.TextOnly
+                text: i18nc("@action:button highlighter for dark backgrounds", "Dark BG")
+                QQC.ToolTip.text: i18nc("@info:tooltip", "Highlight light text on a dark background")
+                QQC.ToolTip.visible: hovered
+                QQC.ButtonGroup.group: backgroundGroup
+                checkable: true
+                checked: highlighterRow.darkBackground
+                onClicked: highlighterRow.setDarkBackground(true)
+            }
+        }
+    }
+
+    Loader { // comment
+        id: calloutLoader
+        anchors.verticalCenter: parent.verticalCenter
+        visible: active
+        active: root.options & AnnotationTool.CalloutOption
+        sourceComponent: Row {
+            spacing: root.spacing
+
+            QQC.ButtonGroup {
+                id: calloutGroup
+            }
+
+            Repeater {
+                // In the order of Traits::Callout::Style
+                model: [
+                    {name: i18nc("@info:tooltip how a comment points at something", "Arrow"), icon: "draw-arrow"},
+                    {name: i18nc("@info:tooltip how a comment points at something", "Line with Dot"), icon: ""},
+                    {name: i18nc("@info:tooltip how a comment points at something", "Speech Bubble"), icon: "dialog-messages"}
+                ]
+                ToolButton {
+                    required property var modelData
+                    required property int index
+                    anchors.verticalCenter: parent.verticalCenter
+                    display: QQC.ToolButton.IconOnly
+                    text: modelData.name
+                    icon.name: modelData.icon
+                    Item { // there's no icon for a line with a dot
+                        anchors.centerIn: parent
+                        width: 16
+                        height: 16
+                        visible: modelData.icon === ""
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 18
+                            height: 1.5
+                            rotation: -45
+                            antialiasing: true
+                            color: palette.windowText
+                        }
+                        Rectangle {
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            width: 6
+                            height: 6
+                            radius: 3
+                            color: palette.windowText
+                        }
+                    }
+                    QQC.ButtonGroup.group: calloutGroup
+                    checkable: true
+                    checked: (root.useSelectionOptions ? root.selectedItem.calloutStyle : root.tool.calloutStyle) === index
+                    onClicked: {
+                        if (root.useSelectionOptions) {
+                            root.selectedItem.calloutStyle = index
+                            commitChangesTimer.restart()
+                        }
+                        root.tool.calloutStyle = index
+                    }
+                }
+            }
+        }
+    }
+
+    QQC.ToolSeparator {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: calloutLoader.visible && shadowCheckBox.visible
         height: QmlUtils.iconTextButtonHeight
     }
 
@@ -460,7 +647,7 @@ Row {
         visible: root.options & AnnotationTool.ShadowOption
         text: i18n("Shadow")
         checked: {
-            if (root.tool.type === AnnotationTool.TextTool && root.selectedItem.options & AnnotationTool.TextOption) {
+            if ((root.tool.options & AnnotationTool.TextOption) && root.selectedItem.options & AnnotationTool.TextOption) {
                 return root.tool.shadow;
             } else if (root.useSelectionOptions) {
                 return root.selectedItem.shadow;
@@ -470,7 +657,7 @@ Row {
         }
         onToggled: {
             let changed = false
-            if (root.tool.type === AnnotationTool.TextTool && root.selectedItem.options & AnnotationTool.TextOption) {
+            if ((root.tool.options & AnnotationTool.TextOption) && root.selectedItem.options & AnnotationTool.TextOption) {
                 changed = root.selectedItem.shadow !== checked
                 root.selectedItem.shadow = checked;
                 root.tool.shadow = checked;
@@ -482,6 +669,43 @@ Row {
             }
             if (changed) {
                 commitChangesTimer.restart();
+            }
+        }
+    }
+
+    QQC.ToolSeparator {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: dimLoader.visible && root.options !== AnnotationTool.NoOptions
+        height: QmlUtils.iconTextButtonHeight
+    }
+
+    Loader { // dim, for the whole picture instead of a tool
+        id: dimLoader
+        anchors.verticalCenter: parent.verticalCenter
+        visible: active
+        active: root.document.dimmed
+        sourceComponent: Row {
+            spacing: root.spacing
+            leftPadding: spacing
+            rightPadding: spacing
+
+            QQC.Label {
+                width: contextWindow.dprRound(implicitWidth)
+                anchors.verticalCenter: parent.verticalCenter
+                text: i18nc("@label:slider how dark", "Dim:")
+            }
+
+            QQC.Slider {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Kirigami.Units.gridUnit * 6
+                height: QmlUtils.iconTextButtonHeight
+                from: 0.1
+                to: 1
+                value: root.document.dimStrength
+                QQC.ToolTip.text: i18nc("@info:tooltip", "How dark everything without annotations is. All the way to the right is black.")
+                QQC.ToolTip.visible: hovered
+                QQC.ToolTip.delay: Kirigami.Units.toolTipDelay
+                onMoved: root.document.dimStrength = value
             }
         }
     }

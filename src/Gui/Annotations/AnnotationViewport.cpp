@@ -315,6 +315,7 @@ void AnnotationViewport::mousePressEvent(QMouseEvent *event)
     forgivingRect.adjust(-margin, -margin, margin, margin);
     forgivingRect = m_localToDocument.mapRect(forgivingRect);
     m_allowDraggingSelection = false;
+    m_document->setPlacementBounds(placementBounds());
     if (toolType == AnnotationTool::SelectTool) {
         m_document->selectItem(forgivingRect);
         m_allowDraggingSelection = wrapper->hasSelection();
@@ -323,7 +324,6 @@ void AnnotationViewport::mousePressEvent(QMouseEvent *event)
         m_allowDraggingSelection = true;
     } else {
         wrapper->commitChanges();
-        m_document->setPlacementBounds(placementBounds());
         m_document->beginItem(m_lastDocumentPressPos);
     }
 

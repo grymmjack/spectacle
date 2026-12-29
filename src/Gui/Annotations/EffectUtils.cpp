@@ -121,18 +121,24 @@ QImage shapeShadow(const Traits::OptTuple &traits, qreal devicePixelRatio)
         : nullptr;
     bool hasStroke = strokeTrait && Traits::isValidTrait(strokeTrait.value());
     // No need to draw fill and stroke separately if they're both opaque
-    if (fillBrush && hasStroke && fillBrush->isOpaque() && strokeTrait->pen.brush().isOpaque()) {
+    // Combining many dashes with the fill would be slow
+    if (fillBrush && hasStroke && strokeTrait->pen.style() == Qt::SolidLine && fillBrush->isOpaque() && strokeTrait->pen.brush().isOpaque()) {
         p.setBrush(QColor(0, 0, 0, alpha8bit));
-        p.drawPath((strokeTrait->path | geometryTrait->path).simplified());
+        p.drawPath((strokeTrait->path | Traits::fillPath(traits)).simplified());
     } else {
         if (fillBrush) {
             p.setBrush(QColor(0, 0, 0, std::ceil(alpha8bit * fillBrush->color().alphaF())));
-            p.drawPath(geometryTrait->path);
+            p.drawPath(Traits::fillPath(traits));
         }
         if (strokeTrait) {
             p.setBrush(QColor(0, 0, 0, std::ceil(alpha8bit * strokeTrait->pen.color().alphaF())));
             p.drawPath(strokeTrait->path);
         }
+    }
+
+    if (std::get<Traits::Callout::Opt>(traits)) {
+        p.setBrush(QColor(0, 0, 0, std::ceil(alpha8bit * Traits::calloutColor(traits).alphaF())));
+        p.drawPath(Traits::calloutPointer(traits));
     }
 
     auto &textTrait = std::get<Traits::Text::Opt>(traits);

@@ -93,7 +93,7 @@ protected:
 
 private:
     bool shouldIgnoreInput() const;
-    // Where the lens of a new magnifier should be. Null for anywhere in the canvas.
+    // Where the lens of a new magnifier and the labels of dimensions should be. Null for anywhere in the canvas.
     QRectF placementBounds() const;
     void setHoverPosition(const QPointF &point);
     void setHovered(bool hovered);

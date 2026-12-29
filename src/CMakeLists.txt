@@ -41,6 +41,8 @@ target_sources(spectacle PRIVATE
     Gui/ExportMenu.cpp
     Gui/HelpMenu.cpp
     Gui/OptionsMenu.cpp
+    Gui/PresetsDialog.cpp
+    Gui/PresetsMenu.cpp
     Gui/SmartSpinBox.cpp
     Gui/Selection.cpp
     Gui/SelectionEditor.cpp
@@ -48,6 +50,7 @@ target_sources(spectacle PRIVATE
     Gui/SpectacleMenu.cpp
     Gui/ViewerWindow.cpp
     Gui/Annotations/AnnotationDocument.cpp
+    Gui/Annotations/AnnotationPreset.cpp
     Gui/Annotations/AnnotationTool.cpp
     Gui/Annotations/AnnotationViewport.cpp
     Gui/Annotations/EffectUtils.cpp

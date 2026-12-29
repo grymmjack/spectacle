@@ -7,6 +7,8 @@
 #include "Geometry.h"
 #include "QtCV.h"
 #include "settings.h"
+#include <KLocalizedString>
+#include <QFontMetricsF>
 #include <QLocale>
 #include <QUuid>
 
@@ -236,6 +238,176 @@ QPainterPath Traits::createTextPath(const OptTuple &traits)
     return path;
 }
 
+QPainter::CompositionMode Traits::Highlight::compositionMode() const
+{
+    return darkBackground ? QPainter::CompositionMode_Screen : QPainter::CompositionMode_Darken;
+}
+
+QColor Traits::Highlight::color(const QColor &strokeColor) const
+{
+    auto color = strokeColor;
+    if (darkBackground) {
+        color.setAlphaF(color.alphaF() * 0.5);
+    }
+    return color;
+}
+
+// Set the dashes for the pen's line style.
+static void setLineStyle(QPainterPathStroker &stroker, const QPen &pen)
+{
+    // Our own patterns, because Qt's don't consider that round caps make dashes longer.
+    // They are in units of the width. Thin lines need more space to look like dots.
+    const auto width = std::max(1.0, pen.widthF());
+    if (pen.style() == Qt::DotLine) {
+        stroker.setDashPattern({0.01, 2 + 1 / width});
+    } else if (pen.style() == Qt::DashLine) {
+        stroker.setDashPattern({3, 2.5 + 1 / width});
+    }
+}
+
+static QPainterPath createStroke(const QPainterPath &path, const QPen &pen)
+{
+    QPainterPathStroker stroker(pen);
+    setLineStyle(stroker, pen);
+    return stroker.createStroke(path);
+}
+
+// An outline around the rect that doesn't cover any of it.
+static QPainterPath outsideOutline(const QRectF &rect, const QPen &pen)
+{
+    const auto width = pen.widthF();
+    QPainterPath outline;
+    if (pen.style() == Qt::SolidLine) {
+        outline.addRect(rect.adjusted(-width, -width, width, width));
+        QPainterPath inside;
+        inside.addRect(rect);
+        return outline - inside;
+    }
+    outline.addRect(rect.adjusted(-width / 2, -width / 2, width / 2, width / 2));
+    return createStroke(outline, pen);
+}
+
+static bool isTextString(const Traits::OptTuple &traits)
+{
+    auto &text = std::get<Traits::Text::Opt>(traits);
+    return text && text->index() == Traits::Text::String;
+}
+
+// The box around the text of a comment
+static QRectF calloutBox(const Traits::OptTuple &traits)
+{
+    const auto height = QFontMetricsF(std::get<Traits::Text::Opt>(traits)->font).height();
+    const auto x = std::ceil(height * 0.5);
+    const auto y = std::ceil(height * 0.3);
+    return Traits::geometryPathBounds(traits).adjusted(-x, -y, x, y).toAlignedRect();
+}
+
+// The background of a comment, larger by the margin
+static QPainterPath calloutShape(const Traits::OptTuple &traits, qreal margin)
+{
+    auto &callout = std::get<Traits::Callout::Opt>(traits);
+    const auto box = calloutBox(traits);
+    const auto outer = box.adjusted(-margin, -margin, margin, margin);
+    const auto radius = std::min(6.0, box.height() / 3) + margin;
+    QPainterPath path;
+    path.addRoundedRect(outer, radius, radius);
+    if (callout->style != Traits::Callout::Bubble || !callout->target || outer.contains(*callout->target)) {
+        return path;
+    }
+    // A triangle from the middle of the box to the target
+    const QLineF line(box.center(), *callout->target);
+    auto side = line.normalVector();
+    side.setLength(std::min({box.height() / 3, box.width() / 3, 12.0}) + margin);
+    const QPointF offset(side.dx(), side.dy());
+    QPainterPath tail(line.p1() + offset);
+    tail.lineTo(line.p2());
+    tail.lineTo(line.p1() - offset);
+    tail.closeSubpath();
+    return (path | tail).simplified();
+}
+
+QColor Traits::calloutColor(const OptTuple &traits)
+{
+    auto &stroke = std::get<Stroke::Opt>(traits);
+    if (stroke && stroke->pen.color().alpha() > 0) {
+        return stroke->pen.color();
+    }
+    auto &fill = std::get<Fill::Opt>(traits);
+    const auto brush = fill ? std::get_if<Fill::Brush>(&fill.value()) : nullptr;
+    if (brush && brush->color().alpha() > 0) {
+        return brush->color();
+    }
+    auto &text = std::get<Text::Opt>(traits);
+    return text ? text->brush.color() : QColor{};
+}
+
+static QPainterPath calloutPointer(const Traits::OptTuple &traits, Qt::PenStyle style)
+{
+    auto &callout = std::get<Traits::Callout::Opt>(traits);
+    auto &stroke = std::get<Traits::Stroke::Opt>(traits);
+    if (!callout || !callout->target || !stroke || Traits::geometryPath(traits).isEmpty()) {
+        return {};
+    }
+    const bool plain = Traits::fillPath(traits) == Traits::geometryPath(traits);
+    if (callout->style == Traits::Callout::Bubble && !plain) {
+        return {};
+    }
+    const auto width = stroke->pen.color().alpha() > 0 ? stroke->pen.widthF() : 0;
+    const auto box = calloutBox(traits).adjusted(-width, -width, width, width);
+    const QLineF full(box.center(), *callout->target);
+    const auto edge = std::max(std::abs(full.dx()) / (box.width() / 2), std::abs(full.dy()) / (box.height() / 2));
+    if (edge <= 1) {
+        // Inside the box
+        return {};
+    }
+    const QLineF line(full.pointAt(1 / edge), full.p2());
+    auto pen = stroke->pen;
+    pen.setWidthF(std::max(2.0, pen.widthF()));
+    pen.setStyle(style);
+    QPainterPath path(line.p1());
+    path.lineTo(line.p2());
+    path = createStroke(path, pen);
+    if (callout->style == Traits::Callout::Dot) {
+        const auto radius = std::max(4.0, pen.widthF() * 1.75);
+        QPainterPath dot;
+        dot.addEllipse(line.p2(), radius, radius);
+        return path | dot;
+    }
+    pen.setStyle(Qt::SolidLine);
+    return path | createStroke(Traits::arrowHead(line, pen.widthF()), pen);
+}
+
+QPainterPath Traits::calloutPointer(const OptTuple &traits)
+{
+    auto &stroke = std::get<Stroke::Opt>(traits);
+    return stroke ? ::calloutPointer(traits, stroke->pen.style()) : QPainterPath{};
+}
+
+QPainterPath Traits::fillPath(const OptTuple &traits)
+{
+    const auto path = geometryPath(traits);
+    if (!isTextString(traits) || path.isEmpty()) {
+        return path;
+    }
+    auto &fill = std::get<Fill::Opt>(traits);
+    auto &stroke = std::get<Stroke::Opt>(traits);
+    const auto brush = fill ? std::get_if<Fill::Brush>(&fill.value()) : nullptr;
+    if ((!brush || brush->color().alpha() == 0) && (!stroke || stroke->pen.color().alpha() == 0)) {
+        // Don't make plain text larger than it looks.
+        return path;
+    }
+    const auto height = QFontMetricsF(std::get<Text::Opt>(traits)->font).height();
+    if (std::get<Callout::Opt>(traits)) {
+        return calloutShape(traits, 0);
+    }
+    const auto x = std::ceil(height * 0.4);
+    const auto y = std::ceil(height * 0.2);
+    QPainterPath box;
+    // Aligned for sharp edges
+    box.addRect(path.boundingRect().adjusted(-x, -y, x, y).toAlignedRect());
+    return box;
+}
+
 QPainterPath Traits::Lens::shape(const QRectF &rect) const
 {
     QPainterPath path;
@@ -285,20 +457,161 @@ QPainterPath Traits::lensConnector(const Lens &lens, const QRectF &lensRect)
     return path;
 }
 
-QPainterPath Traits::createStrokePath(const OptTuple &traits)
+QRectF Traits::Dimensions::snapped(const QRectF &rect) const
 {
-    auto &geometry = std::get<Geometry::Opt>(traits);
-    auto &stroke = std::get<Stroke::Opt>(traits);
-    if (!geometry && !stroke) {
+    const auto r = rect.normalized();
+    const auto left = std::round(r.left() * dpr);
+    const auto top = std::round(r.top() * dpr);
+    const auto width = std::max(1.0, std::round(r.right() * dpr) - left);
+    const auto height = std::max(1.0, std::round(r.bottom() * dpr) - top);
+    return {left / dpr, top / dpr, width / dpr, height / dpr};
+}
+
+QSize Traits::Dimensions::pixelSize(const QRectF &rect) const
+{
+    return {qRound(rect.width() * dpr), qRound(rect.height() * dpr)};
+}
+
+QFont Traits::Dimensions::font(qreal strokeWidth)
+{
+    QFont font;
+    font.setPixelSize(qRound(11 + strokeWidth * 1.5));
+    font.setBold(true);
+    return font;
+}
+
+QColor Traits::Dimensions::textColor(const QColor &background)
+{
+    const auto luma = background.redF() * 0.299 + background.greenF() * 0.587 + background.blueF() * 0.114;
+    return luma > 0.55 ? Qt::black : Qt::white;
+}
+
+QList<Traits::Dimensions::Label> Traits::Dimensions::labels(const QRectF &rect, qreal strokeWidth) const
+{
+    const auto size = pixelSize(rect);
+    // Not letting KI18n format the numbers, because it would add thousands separators.
+    const auto width = QString::number(size.width());
+    const auto height = QString::number(size.height());
+    const QFontMetricsF fm(font(strokeWidth));
+    const auto gap = strokeWidth + 4;
+    auto labelSize = [&](const QString &text) {
+        return QSizeF{std::ceil(fm.horizontalAdvance(text) + fm.height() * 0.6), std::ceil(fm.height() * 1.2)};
+    };
+    // Keep it within the bounds in the direction where it can slide along the box.
+    auto clamped = [](qreal pos, qreal length, qreal min, qreal max) {
+        return std::round(std::max(min, std::min(pos, max - length)));
+    };
+    // Above the box, or else below, or else inside.
+    auto horizontal = [&](const QString &text) {
+        QRectF label{{0, 0}, labelSize(text)};
+        label.moveLeft(clamped(rect.center().x() - label.width() / 2, label.width(), bounds.left(), bounds.right()));
+        if (rect.top() - gap - label.height() >= bounds.top()) {
+            label.moveBottom(rect.top() - gap);
+        } else if (rect.bottom() + gap + label.height() <= bounds.bottom()) {
+            label.moveTop(rect.bottom() + gap);
+        } else {
+            label.moveTop(std::max(rect.top(), bounds.top()) + 4);
+        }
+        return Label{label, text};
+    };
+    // To the right of the box, or else to the left, or else inside.
+    auto vertical = [&](const QString &text) {
+        QRectF label{{0, 0}, labelSize(text)};
+        label.moveTop(clamped(rect.center().y() - label.height() / 2, label.height(), bounds.top(), bounds.bottom()));
+        if (rect.right() + gap + label.width() <= bounds.right()) {
+            label.moveLeft(rect.right() + gap);
+        } else if (rect.left() - gap - label.width() >= bounds.left()) {
+            label.moveRight(rect.left() - gap);
+        } else {
+            label.moveRight(std::min(rect.right(), bounds.right()) - 4);
+        }
+        return Label{label, text};
+    };
+    const auto widthLabel = horizontal(i18nc("@label width or height in pixels", "%1 px", width));
+    const auto heightLabel = vertical(i18nc("@label width or height in pixels", "%1 px", height));
+    if (widthLabel.rect.adjusted(-2, -2, 2, 2).intersects(heightLabel.rect)) {
+        return {horizontal(i18nc("@label width x height in pixels", "%1 × %2 px", width, height))};
+    }
+    return {widthLabel, heightLabel};
+}
+
+QList<Traits::Reveal> Traits::reveals(const OptTuple &traits)
+{
+    auto &geometry = std::get<Traits::Geometry::Opt>(traits);
+    if (!geometry || geometry->path.isEmpty()) {
         return {};
     }
-    QPainterPathStroker stroker(stroke->pen);
+    const auto &path = geometry->path;
+    auto &stroke = std::get<Stroke::Opt>(traits);
+    const auto strokeWidth = stroke ? stroke->pen.widthF() : 0;
+    // The end of an arrow with what it points at
+    auto spot = [](const QPointF &point) {
+        QPainterPath circle;
+        circle.addEllipse(point, 36, 36);
+        return Reveal{circle};
+    };
+    if (std::get<Callout::Opt>(traits)) {
+        // Only the text. Brightening the pointer or its target would take the focus away from it.
+        QPainterPath box;
+        box.addRoundedRect(calloutBox(traits), 6, 6);
+        return {{box, 16}};
+    }
+    if (std::get<Text::Opt>(traits)) {
+        return {{fillPath(traits), 16}};
+    }
+    if (auto &lens = std::get<Lens::Opt>(traits)) {
+        return {{path, strokeWidth}, {lens->shape(lensSourceRect(traits)), strokeWidth}};
+    }
+    if (std::get<Dimensions::Opt>(traits)) {
+        return {{path}};
+    }
+    if (std::get<Arrow::Opt>(traits)) {
+        return {spot(path.elementAt(path.elementCount() - 1))};
+    }
+    if (std::get<Highlight::Opt>(traits)) {
+        return {{path, strokeWidth + 4, false}};
+    }
+    if (auto &fill = std::get<Fill::Opt>(traits)) {
+        return fill->index() == Fill::Brush ? QList<Reveal>{{path, strokeWidth}} : QList<Reveal>{};
+    }
+    // A freehand line around something is meant like a shape.
+    const auto rect = path.boundingRect();
+    const QPointF start = path.elementAt(0);
+    const auto gap = QLineF(start, path.currentPosition()).length();
+    const bool closed = std::min(rect.width(), rect.height()) > 20 && gap < std::hypot(rect.width(), rect.height()) / 4;
+    return {{path, strokeWidth + 24, closed}};
+}
+
+static QPainterPath strokePathForPen(const Traits::OptTuple &traits, const QPen &pen)
+{
+    using namespace Traits;
+    auto &geometry = std::get<Traits::Geometry::Opt>(traits);
+    if (!geometry) {
+        return {};
+    }
+    QPainterPathStroker stroker(pen);
+    setLineStyle(stroker, pen);
     if (auto &lens = std::get<Lens::Opt>(traits)) {
         const auto lensRect = geometry->path.boundingRect();
         if (lensRect.isEmpty()) {
             return {};
         }
-        auto source = stroker.createStroke(lens->shape(lens->sourceRect(lensRect)));
+        const auto sourceRect = lens->sourceRect(lensRect);
+        if (pen.style() != Qt::SolidLine) {
+            // Combining many dashes the way it's done below would be slow, so only leave out those
+            // that are behind the lens.
+            auto path = stroker.createStroke(geometry->path);
+            const auto dashes = stroker.createStroke(lens->shape(sourceRect)).toSubpathPolygons();
+            for (const auto &dash : dashes) {
+                if (!geometry->path.contains(dash.boundingRect().center())) {
+                    path.addPolygon(dash);
+                }
+            }
+            path.addPath(stroker.createStroke(lensConnector(lens.value(), lensRect)));
+            path.setFillRule(Qt::WindingFill);
+            return path;
+        }
+        auto source = stroker.createStroke(lens->shape(sourceRect));
         const auto connector = lensConnector(lens.value(), lensRect);
         if (!connector.isEmpty()) {
             source |= stroker.createStroke(connector);
@@ -306,15 +619,55 @@ QPainterPath Traits::createStrokePath(const OptTuple &traits)
         // The lens is in front of the source if they overlap.
         return (source - geometry->path) | stroker.createStroke(geometry->path);
     }
+    if (auto &dimensions = std::get<Dimensions::Opt>(traits)) {
+        const auto rect = geometry->path.boundingRect();
+        if (rect.isEmpty()) {
+            return {};
+        }
+        const auto width = pen.widthF();
+        auto outline = outsideOutline(rect, pen);
+        const auto labels = dimensions->labels(rect, width);
+        for (const auto &label : labels) {
+            QPainterPath background;
+            background.addRoundedRect(label.rect, 4, 4);
+            if (pen.style() == Qt::SolidLine) {
+                outline |= background;
+            } else {
+                // They don't overlap, and combining many dashes would be slow.
+                outline.addPath(background);
+            }
+        }
+        return outline;
+    }
+    if (isTextString(traits)) {
+        // Around the background, so that it's sharp and doesn't get closer to the text when wider.
+        const auto inside = fillPath(traits);
+        const auto width = pen.color().alpha() > 0 ? pen.widthF() : 0;
+        if (width <= 0) {
+            return inside;
+        }
+        if (std::get<Callout::Opt>(traits)) {
+            return stroker.createStroke(calloutShape(traits, width / 2));
+        }
+        return outsideOutline(inside.boundingRect(), pen);
+    }
     auto minPath = Traits::minPath(geometry->path); // Will always have at least 2 points.
     if (auto &arrow = std::get<Arrow::Opt>(traits)) {
         const int size = minPath.elementCount();
         const QLineF lastLine{minPath.elementAt(size - 2), minPath.elementAt(size - 1)};
-        auto arrowHead = Traits::arrowHead(lastLine, stroke->pen.widthF());
-        return stroker.createStroke(minPath) | stroker.createStroke(arrowHead);
+        auto arrowHead = Traits::arrowHead(lastLine, pen.widthF());
+        auto solidPen = pen;
+        solidPen.setStyle(Qt::SolidLine);
+        return stroker.createStroke(minPath) | createStroke(arrowHead, solidPen);
     } else {
         return stroker.createStroke(minPath);
     }
+}
+
+QPainterPath Traits::createStrokePath(const OptTuple &traits)
+{
+    auto &stroke = std::get<Stroke::Opt>(traits);
+    return stroke ? strokePathForPen(traits, stroke->pen) : QPainterPath{};
 }
 
 QPainterPath Traits::createInteractivePath(const OptTuple &traits)
@@ -323,12 +676,22 @@ QPainterPath Traits::createInteractivePath(const OptTuple &traits)
     auto &stroke = std::get<Stroke::Opt>(traits);
     QPainterPath mousePath;
     if (geometry && !geometry->path.isEmpty()) {
-        mousePath = geometry->path;
+        mousePath = fillPath(traits);
     }
     // Ensure you can click anywhere within the bounds.
     mousePath.setFillRule(Qt::WindingFill);
     if (stroke && !stroke->path.isEmpty()) {
-        mousePath |= stroke->path;
+        if (stroke->pen.style() == Qt::SolidLine) {
+            mousePath |= stroke->path;
+        } else {
+            // You should be able to click between the dashes too.
+            auto pen = stroke->pen;
+            pen.setStyle(Qt::SolidLine);
+            mousePath |= strokePathForPen(traits, pen);
+        }
+    }
+    if (std::get<Callout::Opt>(traits)) {
+        mousePath |= ::calloutPointer(traits, Qt::SolidLine);
     }
     if (auto &lens = std::get<Lens::Opt>(traits); lens && !mousePath.isEmpty()) {
         mousePath |= lens->shape(lensSourceRect(traits));
@@ -346,9 +709,12 @@ QRectF Traits::createVisualRect(const OptTuple &traits)
     }
     QRectF visualRect;
     if (stroke) {
-        visualRect = stroke->path.boundingRect() | geometry->path.boundingRect();
+        visualRect = stroke->path.boundingRect() | fillPath(traits).boundingRect();
     } else {
-        visualRect = geometry->path.boundingRect();
+        visualRect = fillPath(traits).boundingRect();
+    }
+    if (std::get<Callout::Opt>(traits)) {
+        visualRect |= calloutPointer(traits).boundingRect();
     }
     // Add Shadow margins if not empty.
     auto &shadow = std::get<Shadow::Opt>(traits);
@@ -457,6 +823,25 @@ void Traits::transformTraits(const QTransform &transform, OptTuple &traits)
         reInitTraits(traits);
         return;
     }
+    if (geometry && std::get<Callout::Opt>(traits)) {
+        // Only the text moves, not what it points at.
+        geometry->path.translate(transform.dx(), transform.dy());
+        reInitTraits(traits);
+        return;
+    }
+    if (auto &dimensions = std::get<Dimensions::Opt>(traits); geometry && dimensions) {
+        // The labels depend on the position, so the rest has to be recreated.
+        const auto oldRect = geometry->path.boundingRect();
+        auto rect = dimensions->snapped(transform.mapRect(oldRect));
+        if (transform.type() == QTransform::TxTranslate) {
+            // Rounding each edge could change the size by a pixel.
+            rect.setSize(oldRect.size());
+        }
+        geometry->path.clear();
+        geometry->path.addRect(rect);
+        reInitTraits(traits);
+        return;
+    }
     auto &text = std::get<Text::Opt>(traits);
     bool onlyTranslating = transform.type() == QTransform::TxTranslate || text;
     if (geometry && onlyTranslating) {
@@ -551,6 +936,16 @@ bool Traits::isValidTrait<Traits::Lens>(const Traits::Lens &trait)
     return trait.zoom >= 1;
 }
 template<>
+bool Traits::isValidTrait<Traits::Dimensions>(const Traits::Dimensions &trait)
+{
+    return trait.dpr > 0;
+}
+template<>
+bool Traits::isValidTrait<Traits::Callout>(const Traits::Callout &)
+{
+    return true;
+}
+template<>
 bool Traits::isValidTrait<Traits::Meta::Delete>(const Traits::Meta::Delete &)
 {
     return true;
@@ -599,6 +994,12 @@ bool Traits::isValidTraitOpt(const Traits::OptTuple &traits, bool isNullValid)
     if constexpr (std::same_as<T, Lens>) {
         return validGeometry && Traits::isValidTrait(trait);
     }
+    if constexpr (std::same_as<T, Callout>) {
+        return validGeometry && Traits::isValidTrait(trait);
+    }
+    if constexpr (std::same_as<T, Dimensions>) {
+        return validGeometry && Traits::isValidTrait(trait);
+    }
     if constexpr (std::same_as<T, Meta::Crop>) {
         return validGeometry && Traits::isValidTrait(trait);
     }
@@ -633,12 +1034,13 @@ bool isValidHelper(const Traits::OptTuple &traits)
 
 bool Traits::isValid(const OptTuple &traits)
 {
-    return isValidHelper<Geometry, Interactive, Visual, Stroke, Fill, Highlight, Arrow, Text, Shadow, Meta::Delete, Meta::Crop, Lens>(traits);
+    return isValidHelper<Geometry, Interactive, Visual, Stroke, Fill, Highlight, Arrow, Text, Shadow, Meta::Delete, Meta::Crop, Lens, Dimensions, Callout>(traits);
 }
 
 bool Traits::isVisible(const OptTuple &traits)
 {
-    return Traits::isValidTraitOpt<Visual>(traits, false) //
+    // Text that is still empty has nothing to show, not even a background.
+    return Traits::isValidTraitOpt<Text>(traits, true) && Traits::isValidTraitOpt<Visual>(traits, false) //
         && Traits::isValidTraitOpt<Geometry>(traits, false) //
         && (Traits::isValidTraitOpt<Stroke>(traits, false) //
             || Traits::isValidTraitOpt<Fill>(traits, false) //
@@ -818,6 +1220,32 @@ QDebug operator<<(QDebug debug, const Traits::Lens &trait)
     return debug;
 }
 
+QDebug operator<<(QDebug debug, const Traits::Dimensions &trait)
+{
+    using namespace Traits;
+    QDebugStateSaver stateSaver(debug);
+    debug.nospace();
+    debug << "Dimensions" << '(';
+    debug << (const void *)&trait;
+    debug << ",\n    dpr=" << trait.dpr;
+    debug << ",\n    bounds=" << trait.bounds;
+    debug << ')';
+    return debug;
+}
+
+QDebug operator<<(QDebug debug, const Traits::Callout &trait)
+{
+    using namespace Traits;
+    QDebugStateSaver stateSaver(debug);
+    debug.nospace();
+    debug << "Callout" << '(';
+    debug << (const void *)&trait;
+    debug << ",\n    style=" << int(trait.style);
+    debug << ",\n    target=" << trait.target.value_or(QPointF{});
+    debug << ')';
+    return debug;
+}
+
 QDebug operator<<(QDebug debug, const Traits::Meta::Delete &trait)
 {
     using namespace Traits;
@@ -894,6 +1322,8 @@ OPTIONAL_DEBUG_DEF(Arrow)
 OPTIONAL_DEBUG_DEF(Text)
 OPTIONAL_DEBUG_DEF(Shadow)
 OPTIONAL_DEBUG_DEF(Lens)
+OPTIONAL_DEBUG_DEF(Dimensions)
+OPTIONAL_DEBUG_DEF(Callout)
 OPTIONAL_DEBUG_DEF(Meta::Delete)
 OPTIONAL_DEBUG_DEF(Meta::Crop)
 
@@ -918,6 +1348,8 @@ QDebug operator<<(QDebug debug, const Traits::OptTuple &optTuple)
     debug << ",\n  " << std::get<Traits::Meta::Delete::Opt>(optTuple);
     debug << ",\n  " << std::get<Traits::Meta::Crop::Opt>(optTuple);
     debug << ",\n  " << std::get<Traits::Lens::Opt>(optTuple);
+    debug << ",\n  " << std::get<Traits::Dimensions::Opt>(optTuple);
+    debug << ",\n  " << std::get<Traits::Callout::Opt>(optTuple);
     debug << ')';
     return debug;
 }

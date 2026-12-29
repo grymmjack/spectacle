@@ -229,6 +229,46 @@ AnimatedLoader {
                 cursorShape: Qt.SizeAllCursor
             }
         }
+
+        Rectangle { // drag this to where a comment should point
+            id: targetHandle
+            readonly property point target: root.document.selectedItem.calloutTarget
+            readonly property rect textRect: root.document.selectedItem.mousePath.boundingRect
+            property point dragStart
+            visible: (root.document.selectedItem.options & AnnotationTool.CalloutOption) && textField.length > 0
+            x: target.x - textRect.x - width / 2
+            y: target.y - textRect.y - height / 2
+            readonly property bool used: root.document.selectedItem.hasCalloutTarget
+            // Once it points at something, only a ring, so you can see the tip of the arrow in it
+            width: (used ? 22 : 14) / root.viewport.scale
+            height: width
+            radius: width / 2
+            color: used ? "transparent" : Kirigami.Theme.highlightColor
+            border.color: used ? Kirigami.Theme.highlightColor : "white"
+            border.width: 2 / root.viewport.scale
+            DragHandler {
+                target: null
+                cursorShape: Qt.CrossCursor
+                dragThreshold: 0
+                margin: 6
+                onActiveTranslationChanged: if (active) {
+                    root.document.selectedItem.calloutTarget = Qt.point(
+                        targetHandle.dragStart.x + dprRound(activeTranslation.x) / viewport.scale,
+                        targetHandle.dragStart.y + dprRound(activeTranslation.y) / viewport.scale)
+                }
+                onActiveChanged: if (active) {
+                    targetHandle.dragStart = targetHandle.target
+                } else {
+                    root.document.selectedItem.commitChanges()
+                }
+            }
+            TapHandler {
+                cursorShape: Qt.CrossCursor
+            }
+            HoverHandler {
+                cursorShape: Qt.CrossCursor
+            }
+        }
         Component.onCompleted: forceActiveFocus()
     }
 }

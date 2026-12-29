@@ -19,7 +19,8 @@ upstream KDE.
 | V | Select | A | Arrow | B | Blur |
 | P | Freehand | R | Rectangle | T | Text |
 | H | Highlighter | E | Ellipse | N | Number |
-| M | None (editor only) | Z | Magnifier | | |
+| M | None (editor only) | Z | Magnifier | D | Dimensions |
+| K | Comment | F | Dim (on or off) | | |
 
 The keys are off while you type into a text annotation; press Esc to finish
 the text. Tooltips show each tool's key.
@@ -36,6 +37,73 @@ circle or square.
   something, it's blurred in the lens as well.
 - Screenshot pixels stay sharp squares. Annotations are redrawn at the larger
   size.
+
+**Dimensions.** Press D and drag a box around something. It shows how wide and
+how tall it is, in pixels. Hold Shift for a square.
+
+- These are the pixels of the screenshot. With display scaling, they are more
+  than the size an app or web page uses.
+- The outline is around the measured area and doesn't cover it. The edges snap to
+  whole pixels.
+- With the Select tool (V) you can move and resize it, and the numbers follow.
+- The toolbar has the color and width. A thicker line has larger numbers.
+- Small boxes have one label, like `12 × 8 px`.
+
+**Highlighter on dark backgrounds.** The highlighter's options have `Light BG` and
+`Dark BG`. Light darkens the background, for dark text on white. Dark lightens it,
+for terminals and dark themes, and keeps light text readable.
+
+**Comments.** Press K, click where the comment should be, and type. Then drag the
+blue dot to what it's about.
+
+- It points with an arrow, a line with a dot, or as a speech bubble. Choose that in
+  the toolbar, along with the colors, font, outline and shadow.
+- Move the comment with the handle on its left. It keeps pointing at the same spot.
+- To change one later, click it with the Select tool (V).
+- Without Stroke, the arrow has the color of the background, or else of the text.
+
+**Dim.** Press F or click Dim to darken the whole screenshot. What you annotate
+stays bright, so that people (or an AI) look at the right things:
+
+- the inside of rectangles, ellipses, Dimensions boxes, magnifiers and freehand
+  loops
+- the area around text, comments, numbers, lines and highlights
+- a circle where an arrow points
+
+Comments only brighten themselves, not what they point at. Blurred and pixelated
+areas stay dim. To brighten something without drawing on it,
+use a rectangle with Stroke and Fill turned off. The slider in the toolbar sets how
+dark it is; all the way to the right is solid black. Dim is off again for the next
+screenshot.
+
+**Line styles.** Solid, dashed or dotted, next to the stroke color, for everything
+with an outline or line except the highlighter. Arrowheads are always solid.
+
+**Presets.** The Presets menu in the tool options changes all the options of a
+tool at once. It also works on something you've already drawn: select it first (V).
+
+| Tool | Presets |
+|---|---|
+| Text | small red monospace (9px), red sans-serif (18px), green terminal (11px, on black with an outline); with the system fonts |
+| Rectangle, Ellipse | red or blue outline with shadow, green outline, translucent yellow fill, black fill |
+| Freehand, Line, Arrow, Dimensions | red or blue with shadow; green, yellow or black without |
+| Magnifier | the same, but no outline instead of black |
+| Comment | red outline, yellow note, dark speech bubble, blue dashes with a dot, terminal |
+| Number | white on red or blue with shadow, black on green or yellow, only a red number |
+| Highlighter | yellow, green, pink, blue, orange |
+| Blur, Pixelate | 10%, 25%, 50%, 75%, 100% strength |
+
+You can change all of these and add your own, at the end of the menu:
+
+- **Save as Preset** saves the current options under a name. Choose an existing
+  name to update that preset.
+- **Manage Presets** has buttons to rename, update, delete, add and reorder them.
+  Defaults brings back the ones above, without yours.
+
+Tools with the same options share their presets: Freehand, Line and Arrow; and
+Rectangle and Ellipse. They are saved in `~/.config/spectaclepresetsrc`.
+
+Text also has Stroke and Fill now, for a box behind it. Both are off by default.
 
 **Copy at a size.** The toolbar shows `Copy: 25% 50% 100% 200%`:
 
@@ -114,7 +182,7 @@ afterwards so the new one starts.
 ### Update
 
 Pull, give the build a new version at the top of `debian/changelog` (e.g.
-`4:6.3.6-0+mine10`), build, and install it over the held package:
+`4:6.3.6-0+mine18`), build, and install it over the held package:
 
 ```sh
 git pull

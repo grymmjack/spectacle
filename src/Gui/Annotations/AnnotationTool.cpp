@@ -109,6 +109,10 @@ void AnnotationTool::setType(AnnotationTool::Tool type)
         Q_EMIT fontColorChanged(newFontColor);
     }
 
+    if (lineStyleForType(oldType) != lineStyleForType(type)) {
+        Q_EMIT lineStyleChanged();
+    }
+
     const auto &oldShadow = typeHasShadow(oldType);
     const auto &newShadow = typeHasShadow(type);
     if (oldShadow != newShadow) {
@@ -145,24 +149,28 @@ constexpr AnnotationTool::Options AnnotationTool::optionsForType(AnnotationTool:
 {
     switch (type) {
     case HighlighterTool:
-        return StrokeOption;
+        return {StrokeOption, HighlightOption};
     case FreehandTool:
     case LineTool:
     case ArrowTool:
-        return {StrokeOption, ShadowOption};
+        return {StrokeOption, ShadowOption, LineStyleOption};
     case RectangleTool:
     case EllipseTool:
-        return {StrokeOption, ShadowOption, FillOption};
+        return {StrokeOption, ShadowOption, FillOption, LineStyleOption};
     case BlurTool:
         return {StrengthOption};
     case PixelateTool:
         return {StrengthOption};
     case TextTool:
-        return {FontOption, TextOption, ShadowOption};
+        return {StrokeOption, FillOption, FontOption, TextOption, ShadowOption, LineStyleOption};
+    case CommentTool:
+        return {StrokeOption, FillOption, FontOption, TextOption, ShadowOption, LineStyleOption, CalloutOption};
     case NumberTool:
         return {FillOption, ShadowOption, FontOption, NumberOption};
     case MagnifierTool:
-        return {StrokeOption, ShadowOption, MagnifierOption};
+        return {StrokeOption, ShadowOption, MagnifierOption, LineStyleOption};
+    case DimensionsTool:
+        return {StrokeOption, ShadowOption, LineStyleOption};
     default:
         return NoOptions;
     }
@@ -183,6 +191,9 @@ constexpr int AnnotationTool::defaultStrokeWidthForType(AnnotationTool::Tool typ
         DEFAULT_STROKE_WIDTH(Rectangle)
         DEFAULT_STROKE_WIDTH(Ellipse)
         DEFAULT_STROKE_WIDTH(Magnifier)
+        DEFAULT_STROKE_WIDTH(Dimensions)
+        DEFAULT_STROKE_WIDTH(Text)
+        DEFAULT_STROKE_WIDTH(Comment)
     default:
         return 0;
     }
@@ -205,6 +216,12 @@ int AnnotationTool::strokeWidthForType(AnnotationTool::Tool type) const
         return Settings::ellipseStrokeWidth();
     case MagnifierTool:
         return Settings::magnifierStrokeWidth();
+    case DimensionsTool:
+        return Settings::dimensionsStrokeWidth();
+    case TextTool:
+        return Settings::textStrokeWidth();
+    case CommentTool:
+        return Settings::commentStrokeWidth();
     default:
         return 0;
     }
@@ -230,6 +247,9 @@ void AnnotationTool::setStrokeWidthForType(int width, AnnotationTool::Tool type)
         SET_STROKE_WIDTH(Rectangle)
         SET_STROKE_WIDTH(Ellipse)
         SET_STROKE_WIDTH(Magnifier)
+        SET_STROKE_WIDTH(Dimensions)
+        SET_STROKE_WIDTH(Text)
+        SET_STROKE_WIDTH(Comment)
     default:
         break;
     }
@@ -255,6 +275,9 @@ constexpr QColor AnnotationTool::defaultStrokeColorForType(AnnotationTool::Tool 
         DEFAULT_STROKE_COLOR(Rectangle)
         DEFAULT_STROKE_COLOR(Ellipse)
         DEFAULT_STROKE_COLOR(Magnifier)
+        DEFAULT_STROKE_COLOR(Dimensions)
+        DEFAULT_STROKE_COLOR(Text)
+        DEFAULT_STROKE_COLOR(Comment)
     default:
         return Qt::transparent;
     }
@@ -277,6 +300,12 @@ QColor AnnotationTool::strokeColorForType(AnnotationTool::Tool type) const
         return Settings::ellipseStrokeColor();
     case MagnifierTool:
         return Settings::magnifierStrokeColor();
+    case DimensionsTool:
+        return Settings::dimensionsStrokeColor();
+    case TextTool:
+        return Settings::textStrokeColor();
+    case CommentTool:
+        return Settings::commentStrokeColor();
     default:
         return Qt::transparent;
     }
@@ -302,6 +331,9 @@ void AnnotationTool::setStrokeColorForType(const QColor &color, AnnotationTool::
         SET_STROKE_COLOR(Rectangle)
         SET_STROKE_COLOR(Ellipse)
         SET_STROKE_COLOR(Magnifier)
+        SET_STROKE_COLOR(Dimensions)
+        SET_STROKE_COLOR(Text)
+        SET_STROKE_COLOR(Comment)
     default:
         break;
     }
@@ -323,6 +355,8 @@ constexpr QColor AnnotationTool::defaultFillColorForType(AnnotationTool::Tool ty
         DEFAULT_FILL_COLOR(Rectangle)
         DEFAULT_FILL_COLOR(Ellipse)
         DEFAULT_FILL_COLOR(Number)
+        DEFAULT_FILL_COLOR(Text)
+        DEFAULT_FILL_COLOR(Comment)
     default:
         return Qt::transparent;
     }
@@ -337,6 +371,10 @@ QColor AnnotationTool::fillColorForType(AnnotationTool::Tool type) const
         return Settings::ellipseFillColor();
     case NumberTool:
         return Settings::numberFillColor();
+    case TextTool:
+        return Settings::textFillColor();
+    case CommentTool:
+        return Settings::commentFillColor();
     default:
         return Qt::transparent;
     }
@@ -358,6 +396,8 @@ void AnnotationTool::setFillColorForType(const QColor &color, AnnotationTool::To
         SET_FILL_COLOR(Rectangle)
         SET_FILL_COLOR(Ellipse)
         SET_FILL_COLOR(Number)
+        SET_FILL_COLOR(Text)
+        SET_FILL_COLOR(Comment)
     default:
         break;
     }
@@ -436,6 +476,8 @@ QFont AnnotationTool::fontForType(AnnotationTool::Tool type) const
     switch (type) {
     case TextTool:
         return Settings::textFont();
+    case CommentTool:
+        return Settings::commentFont();
     case NumberTool:
         return Settings::numberFont();
     default:
@@ -457,6 +499,7 @@ void AnnotationTool::setFontForType(const QFont &font, AnnotationTool::Tool type
 {
     switch (type) {
         SET_FONT(Text)
+        SET_FONT(Comment)
         SET_FONT(Number)
     default:
         break;
@@ -477,6 +520,7 @@ constexpr QColor AnnotationTool::defaultFontColorForType(AnnotationTool::Tool ty
 {
     switch (type) {
         DEFAULT_FONT_COLOR(Text)
+        DEFAULT_FONT_COLOR(Comment)
         DEFAULT_FONT_COLOR(Number)
     default:
         return Qt::transparent;
@@ -488,6 +532,8 @@ QColor AnnotationTool::fontColorForType(AnnotationTool::Tool type) const
     switch (type) {
     case TextTool:
         return Settings::textFontColor();
+    case CommentTool:
+        return Settings::commentFontColor();
     case NumberTool:
         return Settings::numberFontColor();
     default:
@@ -509,6 +555,7 @@ void AnnotationTool::setFontColorForType(const QColor &color, AnnotationTool::To
 {
     switch (type) {
         SET_FONT_COLOR(Text)
+        SET_FONT_COLOR(Comment)
         SET_FONT_COLOR(Number)
     default:
         break;
@@ -555,10 +602,14 @@ bool AnnotationTool::typeHasShadow(AnnotationTool::Tool type) const
         return Settings::ellipseShadow();
     case TextTool:
         return Settings::textShadow();
+    case CommentTool:
+        return Settings::commentShadow();
     case NumberTool:
         return Settings::numberShadow();
     case MagnifierTool:
         return Settings::magnifierShadow();
+    case DimensionsTool:
+        return Settings::dimensionsShadow();
     default:
         return false;
     }
@@ -578,8 +629,10 @@ void AnnotationTool::setTypeHasShadow(AnnotationTool::Tool type, bool shadow)
         SET_SHADOW(Rectangle)
         SET_SHADOW(Ellipse)
         SET_SHADOW(Text)
+        SET_SHADOW(Comment)
         SET_SHADOW(Number)
         SET_SHADOW(Magnifier)
+        SET_SHADOW(Dimensions)
     default:
         break;
     }
@@ -598,6 +651,11 @@ void AnnotationTool::setShadow(bool shadow)
 void AnnotationTool::resetShadow()
 {
     setShadow(true);
+}
+
+bool AnnotationTool::hasPixelSize(const QFont &font)
+{
+    return font.pixelSize() > 0;
 }
 
 int AnnotationTool::zoom() const
@@ -628,6 +686,107 @@ void AnnotationTool::setRoundLens(bool round)
 
     Settings::setMagnifierRound(round);
     Q_EMIT roundLensChanged();
+}
+
+bool AnnotationTool::hasDarkBackground() const
+{
+    return Settings::highlighterDarkBackground();
+}
+
+void AnnotationTool::setDarkBackground(bool dark)
+{
+    if (!m_options.testFlag(Option::HighlightOption) || hasDarkBackground() == dark) {
+        return;
+    }
+
+    Settings::setHighlighterDarkBackground(dark);
+    Q_EMIT darkBackgroundChanged();
+}
+
+int AnnotationTool::lineStyleForType(AnnotationTool::Tool type) const
+{
+    switch (type) {
+    case FreehandTool:
+        return Settings::freehandLineStyle();
+    case LineTool:
+        return Settings::lineLineStyle();
+    case ArrowTool:
+        return Settings::arrowLineStyle();
+    case RectangleTool:
+        return Settings::rectangleLineStyle();
+    case EllipseTool:
+        return Settings::ellipseLineStyle();
+    case TextTool:
+        return Settings::textLineStyle();
+    case MagnifierTool:
+        return Settings::magnifierLineStyle();
+    case DimensionsTool:
+        return Settings::dimensionsLineStyle();
+    case CommentTool:
+        return Settings::commentLineStyle();
+    default:
+        return Qt::SolidLine;
+    }
+}
+
+int AnnotationTool::lineStyle() const
+{
+    return lineStyleForType(m_type);
+}
+
+void AnnotationTool::setLineStyle(int style)
+{
+    if (!m_options.testFlag(Option::LineStyleOption) || lineStyle() == style || style < Qt::SolidLine || style > Qt::DotLine) {
+        return;
+    }
+
+    switch (m_type) {
+    case FreehandTool:
+        Settings::setFreehandLineStyle(style);
+        break;
+    case LineTool:
+        Settings::setLineLineStyle(style);
+        break;
+    case ArrowTool:
+        Settings::setArrowLineStyle(style);
+        break;
+    case RectangleTool:
+        Settings::setRectangleLineStyle(style);
+        break;
+    case EllipseTool:
+        Settings::setEllipseLineStyle(style);
+        break;
+    case TextTool:
+        Settings::setTextLineStyle(style);
+        break;
+    case MagnifierTool:
+        Settings::setMagnifierLineStyle(style);
+        break;
+    case DimensionsTool:
+        Settings::setDimensionsLineStyle(style);
+        break;
+    case CommentTool:
+        Settings::setCommentLineStyle(style);
+        break;
+    default:
+        break;
+    }
+    Q_EMIT lineStyleChanged();
+}
+
+int AnnotationTool::calloutStyle() const
+{
+    return Settings::commentStyle();
+}
+
+void AnnotationTool::setCalloutStyle(int style)
+{
+    if (!m_options.testFlag(Option::CalloutOption) || calloutStyle() == style || style < 0 || style > 2) {
+        return;
+    }
+
+    Settings::setCommentStyle(style);
+    Q_EMIT calloutStyleChanged();
 }
 
 #include <moc_AnnotationTool.cpp>

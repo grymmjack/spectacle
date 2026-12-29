@@ -1,3 +1,56 @@
+kde-spectacle (4:6.3.6-0+mine17) trixie; urgency=medium
+
+  * Dim: comments only brighten themselves, not what they point at.
+
+ -- Rick Christy <grymmjack@gmail.com>  Mon, 28 Dec 2026 23:00:00 -0500
+
+kde-spectacle (4:6.3.6-0+mine16) trixie; urgency=medium
+
+  * Dim: the tail of a speech bubble no longer brightens what it crosses.
+
+ -- Rick Christy <grymmjack@gmail.com>  Mon, 28 Dec 2026 22:30:00 -0500
+
+kde-spectacle (4:6.3.6-0+mine15) trixie; urgency=medium
+
+  * Dim button (F): darkens the screenshot except for what is annotated.
+
+ -- Rick Christy <grymmjack@gmail.com>  Mon, 28 Dec 2026 22:00:00 -0500
+
+kde-spectacle (4:6.3.6-0+mine14) trixie; urgency=medium
+
+  * Comment annotation tool (K): text that points at something with an arrow, a
+    line with a dot, or as a speech bubble.
+  * Lines and outlines can be solid, dashed or dotted.
+
+ -- Rick Christy <grymmjack@gmail.com>  Mon, 28 Dec 2026 21:00:00 -0500
+
+kde-spectacle (4:6.3.6-0+mine13) trixie; urgency=medium
+
+  * The highlighter can be set to light or dark backgrounds. It could hardly be
+    seen on dark ones.
+
+ -- Rick Christy <grymmjack@gmail.com>  Mon, 28 Dec 2026 20:00:00 -0500
+
+kde-spectacle (4:6.3.6-0+mine12) trixie; urgency=medium
+
+  * Presets can be added, renamed, updated, deleted and reordered.
+
+ -- Rick Christy <grymmjack@gmail.com>  Mon, 28 Dec 2026 19:00:00 -0500
+
+kde-spectacle (4:6.3.6-0+mine11) trixie; urgency=medium
+
+  * Presets menu for the annotation tools.
+  * Text annotations can have a background and an outline.
+
+ -- Rick Christy <grymmjack@gmail.com>  Mon, 28 Dec 2026 18:00:00 -0500
+
+kde-spectacle (4:6.3.6-0+mine10) trixie; urgency=medium
+
+  * Dimensions annotation tool (D): a box that shows its width and height in
+    pixels.
+
+ -- Rick Christy <grymmjack@gmail.com>  Mon, 28 Dec 2026 12:00:00 -0500
+
 kde-spectacle (4:6.3.6-0+mine9) trixie; urgency=medium
 
   * Magnifier annotation tool (Z): shows a small area enlarged in a circle or

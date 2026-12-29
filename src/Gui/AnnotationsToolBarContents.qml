@@ -237,6 +237,29 @@ ButtonGrid {
         checked: root.toolType === AnnotationTool.MagnifierTool
         onClicked: root.tool.type = AnnotationTool.MagnifierTool
     }
+    ToolButton {
+        QQC.ButtonGroup.group: toolGroup
+        text: i18nc("@action:button annotation tool", "Dimensions")
+        shortcutKey: "D"
+        icon.name: "measure"
+        checked: root.toolType === AnnotationTool.DimensionsTool
+        onClicked: root.tool.type = AnnotationTool.DimensionsTool
+    }
+    ToolButton {
+        QQC.ButtonGroup.group: toolGroup
+        text: i18nc("@action:button annotation tool", "Comment")
+        shortcutKey: "K"
+        icon.name: "edit-comment"
+        checked: root.toolType === AnnotationTool.CommentTool
+        onClicked: root.tool.type = AnnotationTool.CommentTool
+    }
+    ToolButton { // not a tool, so it can be used together with them
+        text: i18nc("@action:button darken everything without annotations", "Dim")
+        shortcutKey: "F"
+        icon.name: "brightness-low"
+        checked: SpectacleCore.annotationDocument.dimmed
+        onClicked: SpectacleCore.annotationDocument.dimmed = checked
+    }
 
     Component.onCompleted: if (rememberToolType) {
         root.tool.type = Settings.annotationToolType

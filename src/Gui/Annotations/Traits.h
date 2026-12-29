@@ -77,6 +77,7 @@ struct Stroke {
     // The pen to use for Stroke::path.
     // Use pen.brush() with QPainter::setBrush instead of setPen when rendering Stroke::path.
     static QPen defaultPen();
+    // The style can be Qt::SolidLine, Qt::DashLine or Qt::DotLine.
     QPen pen = defaultPen();
     // Used for rendering, getting the visual bounds and mouse interaction areas.
     QPainterPath path{};
@@ -138,8 +139,13 @@ struct Fill : public std::variant<QBrush, ImageEffects::Blur, ImageEffects::Pixe
 
 struct Highlight {
     COMMON_TRAIT_DEFS(Highlight)
+    // Darkening can't be seen on a dark background, so lighten that instead.
+    bool darkBackground = false;
     // The QPainter::CompositionMode to use for highlight effects
-    static constexpr QPainter::CompositionMode compositionMode = QPainter::CompositionMode_Darken;
+    QPainter::CompositionMode compositionMode() const;
+    // The color to paint with. Partly transparent for dark backgrounds, so that light text on it
+    // can still be read.
+    QColor color(const QColor &strokeColor) const;
 };
 
 struct Arrow {
@@ -195,6 +201,39 @@ struct Lens {
     QRectF sourceRect(const QRectF &lensRect) const;
 };
 
+// Shows the size of Geometry::path, which is a rectangle, in image pixels.
+// The outline is drawn around the rectangle, so it doesn't cover what is measured.
+struct Dimensions {
+    COMMON_TRAIT_DEFS(Dimensions)
+    struct Label {
+        QRectF rect;
+        QString text;
+    };
+    // The device pixel ratio of the image.
+    qreal dpr = 1;
+    // Where the labels should be.
+    QRectF bounds{};
+    // The rect with its edges moved to the nearest image pixels. At least 1x1 pixels.
+    QRectF snapped(const QRectF &rect) const;
+    QSize pixelSize(const QRectF &rect) const;
+    // Text size follows the stroke width.
+    static QFont font(qreal strokeWidth);
+    // The width and the height, or one label with both if there isn't enough space for two.
+    QList<Label> labels(const QRectF &rect, qreal strokeWidth) const;
+    // Black or white, whichever is easier to read on the color.
+    static QColor textColor(const QColor &background);
+};
+
+// Makes Text a comment that can point at something.
+struct Callout {
+    COMMON_TRAIT_DEFS(Callout)
+    // Saved as a number
+    enum Style { Arrow, Dot, Bubble, NStyles };
+    Style style = Arrow;
+    // What it points at. It stays there when the text is moved. Not set until the user chooses it.
+    std::optional<QPointF> target{};
+};
+
 // Traits that represent a kind of change to the document, but don't do anything directly.
 namespace Meta
 {
@@ -206,7 +245,7 @@ struct Crop {
 };
 }
 
-using OptTuple = std::tuple<Geometry::Opt, Interactive::Opt, Visual::Opt, Stroke::Opt, Fill::Opt, Highlight::Opt, Arrow::Opt, Text::Opt, Shadow::Opt, Meta::Delete::Opt, Meta::Crop::Opt, Lens::Opt>;
+using OptTuple = std::tuple<Geometry::Opt, Interactive::Opt, Visual::Opt, Stroke::Opt, Fill::Opt, Highlight::Opt, Arrow::Opt, Text::Opt, Shadow::Opt, Meta::Delete::Opt, Meta::Crop::Opt, Lens::Opt, Dimensions::Opt, Callout::Opt>;
 
 struct Translation {
     // QTransform: m31
@@ -242,11 +281,35 @@ QPainterPath arrowHead(const QLineF &mainLine, qreal strokeWidth);
 // Get the path based on the Text trait.
 QPainterPath createTextPath(const OptTuple &traits);
 
+// The area that Fill paints. It's Geometry::path, but text has some space around it.
+QPainterPath fillPath(const OptTuple &traits);
+
+// The line from a comment to what it points at. Empty for speech bubbles, where it's a part of
+// fillPath.
+QPainterPath calloutPointer(const OptTuple &traits);
+
+// The color for calloutPointer: that of the outline, or else of the background, or else of the text.
+QColor calloutColor(const OptTuple &traits);
+
 // The line from the outline of the source to the outline of the lens. Empty if they overlap.
 QPainterPath lensConnector(const Lens &lens, const QRectF &lensRect);
 
 // The magnified area of a lens, or an empty rect if there is no lens.
 QRectF lensSourceRect(const OptTuple &traits);
+
+// A part of the picture that an annotation keeps bright when the rest is dimmed.
+struct Reveal {
+    QPainterPath path;
+    // How wide the line around the path is that is revealed as well.
+    qreal lineWidth = 0;
+    // False for lines, where the area inside the path has no meaning.
+    bool filled = true;
+};
+// The largest distance from Visual::rect that something is revealed.
+constexpr qreal revealMargin = 40;
+// What the annotation is about: the inside of shapes, the surroundings of text and lines and what
+// arrows point at, but not what comments point at. Nothing for blur and pixelate, because they are for hiding things.
+QList<Reveal> reveals(const OptTuple &traits);
 
 // Get the stroke path based on the available traits.
 QPainterPath createStrokePath(const OptTuple &traits);
@@ -324,6 +387,8 @@ DEBUG_DEF(Traits::Arrow)
 DEBUG_DEF(Traits::Text)
 DEBUG_DEF(Traits::Shadow)
 DEBUG_DEF(Traits::Lens)
+DEBUG_DEF(Traits::Dimensions)
+DEBUG_DEF(Traits::Callout)
 DEBUG_DEF(Traits::Meta::Delete)
 DEBUG_DEF(Traits::Meta::Crop)
 
@@ -340,6 +405,8 @@ DEBUG_DEF(Traits::Arrow::Opt)
 DEBUG_DEF(Traits::Text::Opt)
 DEBUG_DEF(Traits::Shadow::Opt)
 DEBUG_DEF(Traits::Lens::Opt)
+DEBUG_DEF(Traits::Dimensions::Opt)
+DEBUG_DEF(Traits::Callout::Opt)
 DEBUG_DEF(Traits::Meta::Delete::Opt)
 DEBUG_DEF(Traits::Meta::Crop::Opt)
 

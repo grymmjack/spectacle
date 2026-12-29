@@ -36,6 +36,9 @@ class AnnotationTool : public QObject
     Q_PROPERTY(bool shadow READ hasShadow WRITE setShadow RESET resetShadow NOTIFY shadowChanged)
     Q_PROPERTY(int zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
     Q_PROPERTY(bool roundLens READ hasRoundLens WRITE setRoundLens NOTIFY roundLensChanged)
+    Q_PROPERTY(bool darkBackground READ hasDarkBackground WRITE setDarkBackground NOTIFY darkBackgroundChanged)
+    Q_PROPERTY(int lineStyle READ lineStyle WRITE setLineStyle NOTIFY lineStyleChanged)
+    Q_PROPERTY(int calloutStyle READ calloutStyle WRITE setCalloutStyle NOTIFY calloutStyleChanged)
 
 public:
     /**
@@ -57,7 +60,9 @@ public:
         PixelateTool,
         TextTool,
         NumberTool,
-        MagnifierTool, // Last, because the type is saved as a number
+        MagnifierTool, // New tools go last, because the type is saved as a number
+        DimensionsTool,
+        CommentTool,
         NTools,
     };
     Q_ENUM(Tool)
@@ -76,6 +81,9 @@ public:
         NumberOption = 1 << 5,
         ShadowOption = 1 << 6,
         MagnifierOption = 1 << 7,
+        HighlightOption = 1 << 8,
+        LineStyleOption = 1 << 9,
+        CalloutOption = 1 << 10,
     };
     Q_DECLARE_FLAGS(Options, Option)
     Q_FLAG(Options)
@@ -129,6 +137,9 @@ public:
     void setShadow(bool shadow);
     void resetShadow();
 
+    // Whether the size was set in pixels. QML always gives fonts a point size.
+    Q_INVOKABLE static bool hasPixelSize(const QFont &font);
+
     // Only used by the magnifier
     int zoom() const;
     void setZoom(int zoom);
@@ -136,6 +147,18 @@ public:
     // Whether the magnifier is an ellipse instead of a rectangle
     bool hasRoundLens() const;
     void setRoundLens(bool round);
+
+    // Whether the highlighter is for dark backgrounds instead of light ones
+    bool hasDarkBackground() const;
+    void setDarkBackground(bool dark);
+
+    // Qt::SolidLine, Qt::DashLine or Qt::DotLine
+    int lineStyle() const;
+    void setLineStyle(int style);
+
+    // Traits::Callout::Style: 0 is an arrow, 1 a line with a dot, 2 a speech bubble
+    int calloutStyle() const;
+    void setCalloutStyle(int style);
 
 Q_SIGNALS:
     void typeChanged();
@@ -150,9 +173,13 @@ Q_SIGNALS:
     void shadowChanged(bool hasShadow);
     void zoomChanged();
     void roundLensChanged();
+    void darkBackgroundChanged();
+    void lineStyleChanged();
+    void calloutStyleChanged();
 
 private:
     static constexpr AnnotationTool::Options optionsForType(AnnotationTool::Tool type);
+    int lineStyleForType(AnnotationTool::Tool type) const;
 
     static constexpr int defaultStrokeWidthForType(AnnotationTool::Tool type);
     int strokeWidthForType(Tool type) const;

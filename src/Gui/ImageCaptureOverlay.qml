@@ -69,7 +69,7 @@ MouseArea {
         anchors.right: parent.right
         anchors.bottom: selectionRectangle.visible ? selectionRectangle.top : parent.bottom
         opacity: if (root.selection.empty
-            && (!annotations.document.tool.isNoTool || annotations.document.undoStackDepth > 0)) {
+            && (!annotations.document.tool.isNoTool || annotations.document.undoStackDepth > 0 || annotations.document.dimmed)) {
             return 0
         } else if (root.selection.empty) {
             return 0.25
@@ -411,6 +411,7 @@ MouseArea {
                 let menuVisible = ExportMenu.visible
                 menuVisible |= OptionsMenu.visible
                 menuVisible |= HelpMenu.visible
+                menuVisible |= PresetsMenu.visible
                 let pressed = SelectionEditor.dragLocation || annotations.anyPressed
                 return (emptyHovered || !root.selection.empty || menuVisible) && !pressed
             }
@@ -585,7 +586,8 @@ MouseArea {
                     y: atbLoader.valignment & Qt.AlignTop ?
                         -optionsToolBar.height + borderBg.height
                         : optionsToolBar.height - borderBg.height
-                    state: if (SpectacleCore.annotationDocument.tool.options !== AnnotationTool.NoOptions
+                    state: if (SpectacleCore.annotationDocument.dimmed
+                              || SpectacleCore.annotationDocument.tool.options !== AnnotationTool.NoOptions
                               || (SpectacleCore.annotationDocument.tool.type === AnnotationTool.SelectTool
                                  && SpectacleCore.annotationDocument.selectedItem.options !== AnnotationTool.NoOptions)
                     ) {

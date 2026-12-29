@@ -272,6 +272,130 @@
         <default>true</default>
     </entry>
 
+    <entry name="dimensionsStrokeWidth" type="UInt">
+        <label>Stroke width for dimensions annotation tool</label>
+        <default>2</default>
+        <min>1</min>
+    </entry>
+    <entry name="dimensionsStrokeColor" type="Color">
+        <label>Stroke color for dimensions annotation tool</label>
+        <default>255,0,0,255</default>
+    </entry>
+    <entry name="dimensionsShadow" type="Bool">
+        <label>Whether dimensions annotation tool has a drop shadow</label>
+        <default>false</default>
+    </entry>
+
+    <entry name="freehandLineStyle" type="UInt">
+        <label>Line style for freehand annotation tool: 1 is solid, 2 dashed, 3 dotted</label>
+        <default>1</default>
+        <min>1</min>
+        <max>3</max>
+    </entry>
+    <entry name="lineLineStyle" type="UInt">
+        <label>Line style for line annotation tool: 1 is solid, 2 dashed, 3 dotted</label>
+        <default>1</default>
+        <min>1</min>
+        <max>3</max>
+    </entry>
+    <entry name="arrowLineStyle" type="UInt">
+        <label>Line style for arrow annotation tool: 1 is solid, 2 dashed, 3 dotted</label>
+        <default>1</default>
+        <min>1</min>
+        <max>3</max>
+    </entry>
+    <entry name="rectangleLineStyle" type="UInt">
+        <label>Line style for rectangle annotation tool: 1 is solid, 2 dashed, 3 dotted</label>
+        <default>1</default>
+        <min>1</min>
+        <max>3</max>
+    </entry>
+    <entry name="ellipseLineStyle" type="UInt">
+        <label>Line style for ellipse annotation tool: 1 is solid, 2 dashed, 3 dotted</label>
+        <default>1</default>
+        <min>1</min>
+        <max>3</max>
+    </entry>
+    <entry name="textLineStyle" type="UInt">
+        <label>Line style for text annotation tool: 1 is solid, 2 dashed, 3 dotted</label>
+        <default>1</default>
+        <min>1</min>
+        <max>3</max>
+    </entry>
+    <entry name="magnifierLineStyle" type="UInt">
+        <label>Line style for magnifier annotation tool: 1 is solid, 2 dashed, 3 dotted</label>
+        <default>1</default>
+        <min>1</min>
+        <max>3</max>
+    </entry>
+    <entry name="dimensionsLineStyle" type="UInt">
+        <label>Line style for dimensions annotation tool: 1 is solid, 2 dashed, 3 dotted</label>
+        <default>1</default>
+        <min>1</min>
+        <max>3</max>
+    </entry>
+    <entry name="commentLineStyle" type="UInt">
+        <label>Line style for comment annotation tool: 1 is solid, 2 dashed, 3 dotted</label>
+        <default>1</default>
+        <min>1</min>
+        <max>3</max>
+    </entry>
+    <entry name="commentStrokeWidth" type="UInt">
+        <label>Stroke width for comment annotation tool</label>
+        <default>2</default>
+        <min>0</min>
+    </entry>
+    <entry name="commentStrokeColor" type="Color">
+        <label>Stroke color for comment annotation tool</label>
+        <default>255,0,0,255</default>
+    </entry>
+    <entry name="commentFillColor" type="Color">
+        <label>Background color for comment annotation tool</label>
+        <default>255,255,255,255</default>
+    </entry>
+    <entry name="commentFontColor" type="Color">
+        <label>Font color for comment annotation tool</label>
+        <default>0,0,0,255</default>
+    </entry>
+    <entry name="commentShadow" type="Bool">
+        <label>Whether comment annotation tool has a drop shadow</label>
+        <default>true</default>
+    </entry>
+    <entry name="commentStyle" type="UInt">
+        <label>How the comment annotation tool points: 0 is an arrow, 1 a line with a dot, 2 a speech bubble</label>
+        <default>0</default>
+        <max>2</max>
+    </entry>
+    <entry name="commentFont" type="Font">
+        <label>Font for comment annotations</label>
+    </entry>
+
+    <entry name="dimStrength" type="Double">
+        <label>How much the parts without annotations are darkened when dimming</label>
+        <default>0.7</default>
+        <min>0</min>
+        <max>1</max>
+    </entry>
+
+    <entry name="highlighterDarkBackground" type="Bool">
+        <label>Whether the highlighter annotation tool is for dark backgrounds instead of light ones</label>
+        <default>false</default>
+    </entry>
+
+    <entry name="textStrokeWidth" type="UInt">
+        <label>Width of the outline around the text annotation tool's background</label>
+        <default>1</default>
+        <min>0</min>
+    </entry>
+    <entry name="textStrokeColor" type="Color">
+        <label>Color of the outline around the text annotation tool's background</label>
+        <default>255,0,0,0</default>
+    </entry>
+    <entry name="textFillColor" type="Color">
+        <label>Background color for text annotation tool</label>
+        <default>0,0,0,0</default>
+    </entry>
+
     <entry name="freehandStrokeColor" type="Color">
         <label>Stroke color for freehand annotation tool</label>
         <default>255,0,0,255</default>

@@ -41,6 +41,8 @@ class AnnotationDocument : public QObject
     Q_PROPERTY(QRectF canvasRect READ canvasRect NOTIFY canvasRectChanged)
     Q_PROPERTY(QSizeF imageSize READ imageSize NOTIFY imageSizeChanged)
     Q_PROPERTY(qreal imageDpr READ imageDpr NOTIFY imageDprChanged)
+    Q_PROPERTY(bool dimmed READ isDimmed WRITE setDimmed NOTIFY dimmedChanged)
+    Q_PROPERTY(qreal dimStrength READ dimStrength WRITE setDimStrength NOTIFY dimStrengthChanged)
 
 public:
     enum class ContinueOption {
@@ -119,8 +121,18 @@ public:
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
 
-    // The area where new magnifiers should place their lens. The whole canvas if null.
+    // The area where magnifiers should place a new lens and dimensions their labels.
+    // The whole canvas if null.
     void setPlacementBounds(const QRectF &rect);
+
+    // Whether everything is darkened, except for what the annotations are about.
+    // This is not a part of the history.
+    bool isDimmed() const;
+    void setDimmed(bool dimmed);
+
+    // From 0 (unchanged) to 1 (black)
+    qreal dimStrength() const;
+    void setDimStrength(qreal strength);
 
     // For starting a new item
     void beginItem(const QPointF &point);
@@ -141,6 +153,8 @@ Q_SIGNALS:
     void canvasRectChanged();
     void imageSizeChanged();
     void imageDprChanged();
+    void dimmedChanged();
+    void dimStrengthChanged();
 
     void repaintNeeded(AnnotationDocument::RepaintTypes types);
 
@@ -152,12 +166,15 @@ private:
     // If the span is not set, all annotations intersecting the region will be painted.
     // If `insideLens` is set, that magnifier and those after it are left out, because this is for
     // painting what it shows.
-    void paintAnnotations(QPainter *painter, const QRegion &imageRegion, std::optional<History::SubRange> range = std::nullopt, const HistoryItem *insideLens = nullptr) const;
+    void paintAnnotations(QPainter *painter, const QRegion &imageRegion, std::optional<History::SubRange> range = std::nullopt, const HistoryItem *insideLens = nullptr, bool allowDim = true) const;
+
+    // Darken everything in the region that no annotation is about.
+    void paintDim(QPainter *painter, const QRegion &region) const;
 
     // Get what a magnifier shows. `item` is the item in history and `traits` are those to render.
     // All annotations in the range are included, also those added after the magnifier. Otherwise it
     // would still show something that was blurred later.
-    QImage lensImage(const HistoryItem *item, const Traits::OptTuple &traits, History::SubRange range) const;
+    QImage lensImage(const HistoryItem *item, const Traits::OptTuple &traits, History::SubRange range, bool allowDim) const;
 
     // Get an image that only uses a part of the history.
     QImage rangeImage(History::SubRange range) const;
@@ -168,6 +185,7 @@ private:
     // Takes a rectangle with document coordinates.
     // Defaults to Annotations because those are the most common.
     void setRepaintRegion(const QRectF &rect, RepaintTypes types = RepaintType::Annotations);
+    QRectF placementBounds() const;
     // Add to the repaint region without considering magnifiers.
     void addRepaintRect(const QRectF &rect, RepaintTypes types);
     // Unconditionally repaint. Defaults to All because that is most common for this function.
@@ -180,6 +198,7 @@ private:
     QRectF m_canvasRect;
     // The device pixel ratio for the document's coordinate system.
     qreal m_imageDpr = 1;
+    bool m_dimmed = false;
     // An image size based on the canvas size and device pixel ratio.
     QSize m_imageSize{0, 0};
     // The base screenshot image
@@ -226,6 +245,11 @@ class SelectedItemWrapper : public QObject
     Q_PROPERTY(bool shadow READ hasShadow WRITE setShadow NOTIFY shadowChanged)
     Q_PROPERTY(int zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
     Q_PROPERTY(bool roundLens READ hasRoundLens WRITE setRoundLens NOTIFY roundLensChanged)
+    Q_PROPERTY(bool darkBackground READ hasDarkBackground WRITE setDarkBackground NOTIFY darkBackgroundChanged)
+    Q_PROPERTY(int lineStyle READ lineStyle WRITE setLineStyle NOTIFY lineStyleChanged)
+    Q_PROPERTY(int calloutStyle READ calloutStyle WRITE setCalloutStyle NOTIFY calloutStyleChanged)
+    Q_PROPERTY(bool hasCalloutTarget READ hasCalloutTarget NOTIFY calloutTargetChanged)
+    Q_PROPERTY(QPointF calloutTarget READ calloutTarget WRITE setCalloutTarget NOTIFY calloutTargetChanged)
     Q_PROPERTY(QPainterPath mousePath READ mousePath NOTIFY mousePathChanged)
 
 public:
@@ -287,8 +311,29 @@ public:
     bool hasRoundLens() const;
     void setRoundLens(bool round);
 
+    // Whether the highlighter is for dark backgrounds instead of light ones
+    bool hasDarkBackground() const;
+    void setDarkBackground(bool dark);
+
+    // Qt::SolidLine, Qt::DashLine or Qt::DotLine
+    int lineStyle() const;
+    void setLineStyle(int style);
+
+    // Traits::Callout::Style: 0 is an arrow, 1 a line with a dot, 2 a speech bubble
+    int calloutStyle() const;
+    void setCalloutStyle(int style);
+
+    bool hasCalloutTarget() const;
+    // What a comment points at, or where the handle for that is before it was moved.
+    QPointF calloutTarget() const;
+    void setCalloutTarget(const QPointF &target);
+
     // For magnifiers, whether transform() without edges moves the source instead of the lens.
     void setMovingSource(bool movingSource);
+
+    // A tool with the same options as the selected item. Freehand is also used for lines and
+    // rectangle for ellipses, since the item doesn't store which it was.
+    AnnotationTool::Tool toolType() const;
 
     QPainterPath mousePath() const;
 
@@ -304,6 +349,10 @@ Q_SIGNALS:
     void shadowChanged();
     void zoomChanged();
     void roundLensChanged();
+    void darkBackgroundChanged();
+    void lineStyleChanged();
+    void calloutStyleChanged();
+    void calloutTargetChanged();
     void mousePathChanged();
 
 private:

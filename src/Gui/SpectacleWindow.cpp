@@ -303,7 +303,7 @@ void SpectacleWindow::showFontDialog()
     auto wrapper = SpectacleCore::instance()->annotationDocument()->selectedItemWrapper();
     QFont font;
     if (tool->type() == AnnotationTool::SelectTool
-        || (tool->type() == AnnotationTool::TextTool
+        || (tool->options().testFlag(AnnotationTool::TextOption)
             && wrapper->options().testFlag(AnnotationTool::TextOption))
     ) {
         font = wrapper->font();
@@ -337,7 +337,7 @@ void SpectacleWindow::showFontDialog()
         if (tool->type() == AnnotationTool::SelectTool) {
             wrapper->setFont(newFont);
             wrapper->commitChanges();
-        } else if (tool->type() == AnnotationTool::TextTool
+        } else if (tool->options().testFlag(AnnotationTool::TextOption)
             && wrapper->options().testFlag(AnnotationTool::TextOption)
         ) {
             tool->setFont(newFont);
@@ -388,7 +388,7 @@ void SpectacleWindow::showColorDialog(int option)
 
     QColor color;
     if (tool->type() == AnnotationTool::SelectTool
-        || (tool->type() == AnnotationTool::TextTool
+        || (tool->options().testFlag(AnnotationTool::TextOption)
             && wrapper->options().testFlag(AnnotationTool::TextOption))
     ) {
         color = wrapperGetter();
@@ -412,7 +412,7 @@ void SpectacleWindow::showColorDialog(int option)
         if (tool->type() == AnnotationTool::SelectTool) {
             wrapperSetter(color);
             wrapper->commitChanges();
-        } else if (tool->type() == AnnotationTool::TextTool
+        } else if (tool->options().testFlag(AnnotationTool::TextOption)
             && wrapper->options().testFlag(AnnotationTool::TextOption)
         ) {
             toolSetter(color);
